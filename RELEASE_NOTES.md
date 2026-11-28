@@ -1,3 +1,15 @@
+# VireoLumaTV 3.1.0
+
+Recupera los iconos guardados en Inicio, reduce trabajo repetido del bloqueador y mejora la carga de imágenes DLNA.
+
+- Inicio recupera los iconos guardados en disco después de reiniciar, incluso sin conexión. Abrir Inicio no inicia descargas de iconos.
+- Favoritos resuelve los iconos relativos desde la dirección final de la página tras una redirección. Los iconos guardados con claves de host antiguas siguen disponibles.
+- El bloqueador reutiliza los resultados cosméticos al navegar entre fragmentos de una misma página. Conserva las reglas y excepciones de ventanas emergentes que usan expresiones regulares.
+- El reproductor DLNA mantiene la pantalla encendida. Las imágenes admiten hasta cinco redirecciones HTTP(S) y la descarga se limita a 8 MiB.
+- Historial y Descargas reutilizan las etiquetas de fecha y hora en sus listas.
+
+Compatible con Android 7.0 o superior. El modo incógnito requiere Android 9 o superior. Instala el APK de tu arquitectura sobre la versión existente para conservar los datos.
+
 # VireoLumaTV 3.0.16
 
 Mejora la navegación con mando y corrige problemas en las descargas y el modo incógnito.
