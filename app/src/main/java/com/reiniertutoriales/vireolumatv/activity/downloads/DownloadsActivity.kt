@@ -194,6 +194,7 @@ open class DownloadsActivity : ComponentActivity() {
                 Text(stringResource(R.string.downloads_empty), color = colorResource(R.color.on_surface_variant), fontSize = 22.sp,
                     modifier = Modifier.align(Alignment.Center).testTag("downloads_empty"))
             }
+            val firstDownload = remember(rows) { rows.firstOrNull { !it.isDayHeader } }
             LazyColumn(
                 state = state,
                 modifier = Modifier.fillMaxSize().testTag("downloads_list"),
@@ -203,10 +204,12 @@ open class DownloadsActivity : ComponentActivity() {
                 // contentType lets the list reuse a header's composition only for headers, a row's for rows.
                 items(rows, key = { rowKey(it) }, contentType = { it.isDayHeader }) { item ->
                     if (item.isDayHeader) {
-                        TvDayHeader(dayFormat.format(Date(item.time)))
+                        val dayLabel = remember(item.time) { dayFormat.format(Date(item.time)) }
+                        TvDayHeader(dayLabel)
                     } else {
-                        val first = item === rows.firstOrNull { !it.isDayHeader }
-                        DownloadRow(item, timeFormat, if (first) Modifier.focusRequester(listFocus) else Modifier)
+                        val first = item === firstDownload
+                        val timeLabel = remember(item.time) { timeFormat.format(Date(item.time)) }
+                        DownloadRow(item, timeLabel, if (first) Modifier.focusRequester(listFocus) else Modifier)
                     }
                 }
             }
@@ -227,7 +230,7 @@ open class DownloadsActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun DownloadRow(download: Download, timeFormat: SimpleDateFormat, modifier: Modifier) {
+    private fun DownloadRow(download: Download, timeLabel: String, modifier: Modifier) {
         val progress = list.revision.let { DownloadProgress.of(LocalContext.current, download) }
         Column(modifier.padding(vertical = 2.dp)) {
             TvListRow(
@@ -238,7 +241,7 @@ open class DownloadsActivity : ComponentActivity() {
                 modifier = Modifier.testTag("download_row_${download.id}"),
                 trailingContent = {
                     Column(horizontalAlignment = Alignment.End) {
-                        Text(timeFormat.format(Date(download.time)), color = Color.Gray, fontSize = 14.sp)
+                        Text(timeLabel, color = Color.Gray, fontSize = 14.sp)
                         Text(progress.text, fontSize = 14.sp,
                             color = if (progress.error) colorResource(R.color.error) else Color.Gray)
                     }

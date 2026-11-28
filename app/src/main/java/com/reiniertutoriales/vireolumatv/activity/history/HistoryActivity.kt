@@ -154,6 +154,7 @@ class HistoryActivity : ComponentActivity() {
                 TvTextButton(stringResource(R.string.action_clear), { confirmDelete(all = true) },
                     Modifier.testTag("history_clear").focusRequester(clearFocus))
             }
+            val firstVisit = remember(rows) { rows.firstOrNull { !it.isDayHeader } }
             LazyColumn(
                 state = state,
                 modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp).testTag("history_list"),
@@ -163,10 +164,12 @@ class HistoryActivity : ComponentActivity() {
                 items(rows, key = { if (it.isDayHeader) "day:${it.time}" else "visit:${it.id}" },
                     contentType = { it.isDayHeader }) { item ->
                     if (item.isDayHeader) {
-                        TvDayHeader(dayFormat.format(Date(item.time)), Modifier.testTag("history_day_${item.time}"))
+                        val dayLabel = remember(item.time) { dayFormat.format(Date(item.time)) }
+                        TvDayHeader(dayLabel, Modifier.testTag("history_day_${item.time}"))
                     } else {
-                        val first = item === rows.firstOrNull { !it.isDayHeader }
-                        HistoryRow(item, timeFormat, if (first) Modifier.focusRequester(listFocus) else Modifier)
+                        val first = item === firstVisit
+                        val timeLabel = remember(item.time) { timeFormat.format(Date(item.time)) }
+                        HistoryRow(item, timeLabel, if (first) Modifier.focusRequester(listFocus) else Modifier)
                     }
                 }
             }
@@ -187,7 +190,7 @@ class HistoryActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun HistoryRow(item: HistoryItem, timeFormat: SimpleDateFormat, modifier: Modifier) {
+    private fun HistoryRow(item: HistoryItem, timeLabel: String, modifier: Modifier) {
         val selecting = list.selectionMode
         val selected = list.revision.let { item.selected }
         TvListRow(
@@ -203,7 +206,7 @@ class HistoryActivity : ComponentActivity() {
                         if (selected) TvSymbolIcon(TvSymbol.Done, Modifier.size(22.dp))
                     }
                 }
-                Text(timeFormat.format(Date(item.time)), color = Color.Gray, fontSize = 14.sp, modifier = Modifier.width(48.dp))
+                Text(timeLabel, color = Color.Gray, fontSize = 14.sp, modifier = Modifier.width(48.dp))
             },
         )
     }

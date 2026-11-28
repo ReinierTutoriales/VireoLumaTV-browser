@@ -10,11 +10,7 @@ import androidx.webkit.WebViewFeature
 internal class YouTubeAdblockController(private val view: WebView) {
     private var enabled = false
     private var registration: ScriptHandler? = null
-    private fun script(): String = source ?: synchronized(Companion) {
-        source ?: AdblockPageController.compact(
-            view.context.assets.open("youtube_adblock.js").bufferedReader().use { it.readText() }
-        ).also { source = it }
-    }
+    private fun script(): String = loadScript(view.context)
 
     fun setEnabled(value: Boolean) {
         if (enabled == value) return
@@ -48,6 +44,16 @@ internal class YouTubeAdblockController(private val view: WebView) {
 
     companion object {
         @Volatile private var source: String? = null
+
+        internal fun loadScript(context: android.content.Context): String = source ?: synchronized(this) {
+            source ?: AdblockPageController.compact(
+                context.assets.open("youtube_adblock.js").bufferedReader().use { it.readText() }
+            ).also { source = it }
+        }
+
+        fun prewarm(context: android.content.Context) {
+            runCatching { loadScript(context) }
+        }
 
         internal fun isYouTube(url: String?): Boolean {
             val uri = url?.let(Uri::parse) ?: return false
