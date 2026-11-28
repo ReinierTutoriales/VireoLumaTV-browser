@@ -51,6 +51,29 @@ class FaviconResourceTest {
         assertTrue(cancelled)
     }
 
+    @Test fun legacyUnnormalizedHostKeyRecoversStoredIconOffline() = withCache { directory ->
+        val legacyFile = File(directory, "legacy-dot.png")
+        Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).also { bitmap ->
+            bitmap.eraseColor(android.graphics.Color.MAGENTA)
+            legacyFile.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bitmap.recycle()
+        }
+        // Simulate an upgraded installation where the row was stored under the raw unnormalized host key ("legacy.test.").
+        Favicons.store = object : Favicons.Store {
+            override suspend fun find(host: String): SiteSettings? =
+                if (host == "legacy.test.") SiteSettings(host).apply { favicon = legacyFile.name } else null
+        }
+        val fromStored = runBlocking { Favicons.stored("https://legacy.test./page") }
+        assertNotNull("Favicons.stored must recover a legacy trailing-dot host row offline", fromStored)
+        assertEquals(android.graphics.Color.MAGENTA, fromStored!!.getPixel(0, 0))
+        assertSame(fromStored, Favicons.cached("legacy.test"))
+
+        Favicons.clear()
+        val fromGet = runBlocking { Favicons.get("https://legacy.test./page") }
+        assertNotNull("Favicons.get must recover a legacy trailing-dot host row offline without network", fromGet)
+        assertEquals(android.graphics.Color.MAGENTA, fromGet!!.getPixel(0, 0))
+    }
+
     private fun withCache(test: (File) -> Unit) {
         val app = RuntimeEnvironment.getApplication()
         val config = Config(app.getSharedPreferences("favicon-resource-test", 0)).apply { privateBrowsing = false }

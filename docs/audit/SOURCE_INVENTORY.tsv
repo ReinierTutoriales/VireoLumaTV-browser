@@ -176,7 +176,7 @@ app/src/main/java/com/reiniertutoriales/vireolumatv/utils/CookiePersistence.kt	P
 app/src/main/java/com/reiniertutoriales/vireolumatv/utils/Dates.kt	PROPIO
 app/src/main/java/com/reiniertutoriales/vireolumatv/utils/Extensions.kt	REESCRITO
 app/src/main/java/com/reiniertutoriales/vireolumatv/utils/FileNames.kt	REESCRITO
-app/src/main/java/com/reiniertutoriales/vireolumatv/utils/FileUtils.kt	REESCRITO
+app/src/main/java/com/reiniertutoriales/vireolumatv/utils/FileUtils.kt	ELIMINADO
 app/src/main/java/com/reiniertutoriales/vireolumatv/utils/FrameStats.kt	PROPIO
 app/src/main/java/com/reiniertutoriales/vireolumatv/utils/IconFinder.kt	REESCRITO
 app/src/main/java/com/reiniertutoriales/vireolumatv/utils/IncognitoWebViewData.kt	PROPIO
@@ -442,7 +442,7 @@ app/src/test/java/com/reiniertutoriales/vireolumatv/utils/CookiePersistenceTest.
 app/src/test/java/com/reiniertutoriales/vireolumatv/utils/DownloadUtilsDataUrlTest.kt	PROPIO
 app/src/test/java/com/reiniertutoriales/vireolumatv/utils/DownloadUtilsGuessFileNameTest.kt	PROPIO
 app/src/test/java/com/reiniertutoriales/vireolumatv/utils/DownloadUtilsSanitizeFileNameTest.kt	PROPIO
-app/src/test/java/com/reiniertutoriales/vireolumatv/utils/FileUtilsTest.kt	PROPIO
+app/src/test/java/com/reiniertutoriales/vireolumatv/utils/FileUtilsTest.kt	ELIMINADO
 app/src/test/java/com/reiniertutoriales/vireolumatv/utils/FrameStatsTest.kt	PROPIO
 app/src/test/java/com/reiniertutoriales/vireolumatv/utils/IconFinderTest.kt	REESCRITO
 app/src/test/java/com/reiniertutoriales/vireolumatv/utils/IncognitoWebViewSessionTest.kt	PROPIO

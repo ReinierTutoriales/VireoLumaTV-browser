@@ -19,6 +19,9 @@ class FilterListPreprocessorTest {
             example.test##.ad-box
             ||network.test/#anchor${'$'}popup
             /regex${'$'}popup/
+            @@/regex${'$'}popup/
+            /^https?:\/\/([a-z0-9]+\.)?evil\.test\/.*${'$'}/${'$'}popup,domain=foo.test
+            @@/^https?:\/\/ok\.evil\.test\/.*${'$'}/${'$'}popup,domain=foo.test
         """.trimIndent())
         assertEquals(listOf(
             "||popads.test^${'$'}document",
@@ -27,7 +30,9 @@ class FilterListPreprocessorTest {
             "&popunder=${'$'}document",
             "@@||ok.test^${'$'}document",
             "||under.test^${'$'}document",
-            "||network.test/#anchor${'$'}document"
+            "||network.test/#anchor${'$'}document",
+            "/^https?:\\/\\/([a-z0-9]+\\.)?evil\\.test\\/.*${'$'}/${'$'}document,domain=foo.test",
+            "@@/^https?:\\/\\/ok\\.evil\\.test\\/.*${'$'}/${'$'}document,domain=foo.test",
         ), result.popupRules.lines().filter { it.isNotEmpty() })
         val combined = StringBuilder()
         FilterListPreprocessor.appendPopupRules("||one.test^\$popup", combined)

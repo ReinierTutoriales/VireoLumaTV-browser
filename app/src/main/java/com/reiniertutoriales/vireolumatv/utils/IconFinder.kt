@@ -43,18 +43,23 @@ class IconFinder {
 
     /** Reads [url] and returns its candidates, ending with "/favicon.ico" when none is a usable bitmap. */
     fun iconsFromAddress(url: URL): ArrayList<IconCandidate> {
-        val (icons, manifest) = read(url) { iconsFromDocument(url, it) }
+        var pageUrl = url
+        val (icons, manifest) = read(url) { finalUrl, reader ->
+            pageUrl = finalUrl
+            iconsFromDocument(finalUrl, reader)
+        }
         if (manifest != null && icons.none(::isFetchableBitmap)) {
             try {
-                val manifestUrl = URL(url, manifest)
-                icons += read(manifestUrl) { iconsFromManifest(manifestUrl, it) }
-                    .take(MAX_ICON_CANDIDATES - icons.size)
+                val manifestUrl = URL(pageUrl, manifest)
+                icons += read(manifestUrl) { finalManifestUrl, reader ->
+                    iconsFromManifest(finalManifestUrl, reader)
+                }.take(MAX_ICON_CANDIDATES - icons.size)
             } catch (_: Exception) {
                 // An unreachable or broken manifest leaves the page's own candidates and the default.
             }
         }
         if (icons.none(::isFetchableBitmap)) {
-            icons += IconCandidate(FALLBACK_ICON_PATH, FALLBACK_ICON_TYPE, null, FALLBACK_ICON_SIZES, url)
+            icons += IconCandidate(FALLBACK_ICON_PATH, FALLBACK_ICON_TYPE, null, FALLBACK_ICON_SIZES, pageUrl)
         }
         return icons
     }
@@ -223,17 +228,10 @@ class IconFinder {
     private fun isFetchableBitmap(icon: IconCandidate): Boolean = !icon.type.equals(SVG, ignoreCase = true) &&
         runCatching { URL(icon.src).protocol in WEB_SCHEMES }.getOrDefault(false)
 
-    private fun <T> read(url: URL, parse: (BufferedReader) -> T): T {
-        val connection = url.openConnection().apply {
-            connectTimeout = CONNECTION_TIMEOUT_MS
-            readTimeout = READ_TIMEOUT_MS
+    private fun <T> read(url: URL, parse: (URL, BufferedReader) -> T): T =
+        openFollowingRedirects(url, CONNECTION_TIMEOUT_MS, READ_TIMEOUT_MS) { finalUrl, stream ->
+            stream.bufferedReader().use { parse(finalUrl, it) }
         }
-        try {
-            return connection.getInputStream().bufferedReader().use(parse)
-        } finally {
-            (connection as? HttpURLConnection)?.disconnect()
-        }
-    }
 
     companion object {
         const val FALLBACK_ICON_PATH = "/favicon.ico"
@@ -242,6 +240,7 @@ class IconFinder {
         const val FALLBACK_ICON_SIZES = "${FALLBACK_ICON_SIZE}x$FALLBACK_ICON_SIZE"
         const val MAX_DOCUMENT_CHARS = 256 * 1024
         private const val MAX_ICON_CANDIDATES = 32
+        private const val MAX_REDIRECTS = 5
         private const val CONNECTION_TIMEOUT_MS = 5_000
         private const val READ_TIMEOUT_MS = 10_000
         private const val HEAD_END_LOOKBACK = 8
@@ -252,5 +251,45 @@ class IconFinder {
         private val ICON_RELS = setOf("icon", "apple-touch-icon", "apple-touch-icon-precomposed", "fluid-icon")
         private val TYPES = mapOf("png" to "image/png", "jpg" to "image/jpeg", "jpeg" to "image/jpeg",
             "ico" to FALLBACK_ICON_TYPE, "gif" to "image/gif", "svg" to SVG, "webp" to "image/webp")
+
+        /**
+         * Follows up to [MAX_REDIRECTS] HTTP(S) redirects (including `http` -> `https`, which
+         * [HttpURLConnection] refuses to follow automatically) and rejects non-HTTP(S) targets.
+         */
+        internal fun <T> openFollowingRedirects(
+            initialUrl: URL,
+            connectTimeoutMs: Int,
+            readTimeoutMs: Int,
+            consume: (URL, java.io.InputStream) -> T,
+        ): T {
+            var current = initialUrl
+            for (hop in 0..MAX_REDIRECTS) {
+                if (current.protocol.lowercase(Locale.ROOT) !in WEB_SCHEMES || current.host.isNullOrEmpty()) {
+                    throw java.io.IOException("Non-web icon redirect target")
+                }
+                val connection = current.openConnection().apply {
+                    connectTimeout = connectTimeoutMs
+                    readTimeout = readTimeoutMs
+                    (this as? HttpURLConnection)?.instanceFollowRedirects = false
+                }
+                try {
+                    val http = connection as? HttpURLConnection
+                    if (http != null) {
+                        val code = http.responseCode
+                        if (code in 300..399 && code != 304) {
+                            if (hop == MAX_REDIRECTS) throw java.io.IOException("Too many icon redirects")
+                            val location = http.getHeaderField("Location")?.trim()?.takeIf { it.isNotEmpty() }
+                                ?: throw java.io.IOException("Redirect without Location")
+                            current = URL(current, location)
+                            continue
+                        }
+                    }
+                    return connection.getInputStream().use { consume(current, it) }
+                } finally {
+                    (connection as? HttpURLConnection)?.disconnect()
+                }
+            }
+            throw java.io.IOException("Too many icon redirects")
+        }
     }
 }

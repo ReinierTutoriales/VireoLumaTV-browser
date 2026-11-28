@@ -81,6 +81,7 @@ internal class ServiceWorkerFilter(context: Context, private val policy: () -> P
          * the provider and the private data directory are ready). False when the provider cannot
          * intercept service workers or registering fails; browsing goes on either way.
          */
+        @android.annotation.SuppressLint("RequiresFeature")
         fun install(context: Context): Boolean {
             if (installed) return true
             return try {

@@ -50,6 +50,21 @@ class RustAdBlockEngineTest {
         assertFalse(blocker.shouldBlock(target, "image", "stream.example"))
     }
 
+    @Test fun regexPopupRuleAndExceptionMatchInPopupEngine() {
+        val extracted = FilterListPreprocessor.extract("""
+            /^https?:\/\/([a-z0-9]+\.)?evil\.test\/pop\?id=[0-9]+${'$'}/${'$'}popup,domain=stream.example
+            @@/^https?:\/\/ok\.evil\.test\/pop\?id=[0-9]+${'$'}/${'$'}popup,domain=stream.example
+        """.trimIndent())
+        val popupBlocker = engine.compile(extracted.popupRules)!!
+        try {
+            assertTrue(popupBlocker.shouldBlock(Uri.parse("https://cdn.evil.test/pop?id=42"), "document", "stream.example"))
+            assertFalse(popupBlocker.shouldBlock(Uri.parse("https://ok.evil.test/pop?id=42"), "document", "stream.example"))
+            assertFalse(popupBlocker.shouldBlock(Uri.parse("https://cdn.evil.test/pop?id=42"), "document", "other.example"))
+        } finally {
+            popupBlocker.release()
+        }
+    }
+
     @Test fun uBlockSyntaxBlocksRedirectsAndHonoursExceptions() {
         assertTrue("host library must be loaded", RustAdblock.isAvailable)
         val blocker = engine.compile(rules)!!

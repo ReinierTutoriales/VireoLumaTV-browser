@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.painterResource
+import androidx.core.net.toUri
 import com.reiniertutoriales.vireolumatv.Config
 import com.reiniertutoriales.vireolumatv.R
 import com.reiniertutoriales.vireolumatv.singleton.Favicons
@@ -23,8 +24,11 @@ import com.reiniertutoriales.vireolumatv.singleton.Favicons
 @Composable
 fun TvFavicon(url: String?, modifier: Modifier = Modifier, tint: Color = Color.White) {
     val home = url == Config.HOME_PAGE_URL || url == Config.HOME_URL_ALIAS
-    var icon by remember(url) { mutableStateOf<Bitmap?>(null) }
-    if (!home && url != null) LaunchedEffect(url) { icon = Favicons.get(url) }
+    val initial = remember(url) {
+        if (home || url == null) null else runCatching { url.toUri().host }.getOrNull()?.let(Favicons::cached)
+    }
+    var icon by remember(url) { mutableStateOf<Bitmap?>(initial) }
+    if (!home && url != null && icon == null) LaunchedEffect(url) { icon = Favicons.get(url) }
     val loaded = icon
     when {
         home -> Image(painterResource(R.drawable.brand_symbol), contentDescription = null, modifier = modifier)

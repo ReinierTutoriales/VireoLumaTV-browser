@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.media.MediaPlayer
 import android.view.KeyEvent
+import android.view.WindowManager
 import android.widget.VideoView
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.Image
@@ -41,6 +42,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
 import androidx.tv.material3.Text
 import com.reiniertutoriales.vireolumatv.R
+import com.reiniertutoriales.vireolumatv.activity.main.ExternalWebNavigation
 import com.reiniertutoriales.vireolumatv.activity.main.cast.DlnaMediaRendererServer.MediaKind
 import com.reiniertutoriales.vireolumatv.activity.main.cast.DlnaMediaRendererServer.PlaybackSnapshot
 import com.reiniertutoriales.vireolumatv.activity.main.cast.DlnaMediaRendererServer.TransportState
@@ -52,6 +54,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URI
 
@@ -82,7 +85,9 @@ internal class DlnaPlayerDialog(
     private var mediaPlayer: MediaPlayer? = null
 
     init {
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(ComposeView(context).apply {
+            keepScreenOn = true
             setContent { VireoTvTheme { PlayerContent() } }
         })
         setOnDismissListener {
@@ -215,24 +220,22 @@ internal class DlnaPlayerDialog(
         scope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 runCatching {
+                    val parsed = runCatching { android.net.Uri.parse(url) }.getOrNull()
+                    if (!ExternalWebNavigation.isAllowed(parsed)) return@runCatching null
                     val conn = (URI.create(url).toURL().openConnection() as HttpURLConnection).apply {
+                        instanceFollowRedirects = false
                         connectTimeout = 8_000
                         readTimeout = 12_000
                     }
                     try {
                         if (conn.responseCode !in 200..299) return@runCatching null
-                        val out = ByteArrayOutputStream()
-                        val buf = ByteArray(8192)
-                        conn.inputStream.use { input ->
-                            while (out.size() < MAX_IMAGE_BYTES) {
-                                val n = input.read(buf)
-                                if (n < 0) break
-                                out.write(buf, 0, n)
-                            }
-                        }
-                        val bytes = out.toByteArray()
+                        val declaredLength = conn.contentLengthLong
+                        if (declaredLength > MAX_IMAGE_BYTES) return@runCatching null
+                        val bytes = conn.inputStream.use { readBoundedImageBytes(it, MAX_IMAGE_BYTES) }
+                            ?: return@runCatching null
                         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
                         var sample = 1
                         while (bounds.outWidth / sample > 1920 || bounds.outHeight / sample > 1080) {
                             sample *= 2
@@ -392,7 +395,56 @@ internal class DlnaPlayerDialog(
         }
     }
 
-    private companion object {
+    internal companion object {
         const val MAX_IMAGE_BYTES = 8 * 1024 * 1024
+        const val MAX_IMAGE_REDIRECTS = 5
+
+        internal fun fetchBoundedImageBytes(
+            initialUrl: String,
+            maxBytes: Int = MAX_IMAGE_BYTES,
+            maxRedirects: Int = MAX_IMAGE_REDIRECTS,
+        ): ByteArray? {
+            var currentUrl = initialUrl
+            for (hop in 0..maxRedirects) {
+                val parsed = runCatching { currentUrl.toUri() }.getOrNull()
+                if (!ExternalWebNavigation.isAllowed(parsed)) return null
+                val currentUri = runCatching { URI.create(currentUrl) }.getOrNull() ?: return null
+                val conn = (currentUri.toURL().openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    connectTimeout = 8_000
+                    readTimeout = 12_000
+                }
+                try {
+                    val code = conn.responseCode
+                    if (code in 300..399 && code != 304) {
+                        if (hop == maxRedirects) return null
+                        val location = conn.getHeaderField("Location")?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: return null
+                        val resolved = runCatching { currentUri.resolve(location).toString() }.getOrNull()
+                            ?: return null
+                        currentUrl = resolved
+                        continue
+                    }
+                    if (code !in 200..299) return null
+                    if (conn.contentLengthLong > maxBytes) return null
+                    return conn.inputStream.use { readBoundedImageBytes(it, maxBytes) }
+                } finally {
+                    conn.disconnect()
+                }
+            }
+            return null
+        }
+
+        internal fun readBoundedImageBytes(input: InputStream, maxBytes: Int = MAX_IMAGE_BYTES): ByteArray? {
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                if (out.size() + n > maxBytes) return null
+                out.write(buf, 0, n)
+            }
+            return out.toByteArray().takeIf { it.isNotEmpty() }
+        }
     }
 }

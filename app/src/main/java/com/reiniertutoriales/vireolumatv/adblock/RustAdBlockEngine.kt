@@ -55,7 +55,8 @@ private class RustContentBlocker(private var handle: Long) : ContentBlocker {
 
     override fun verdict(url: Uri, type: String?, page: Uri, method: String): AdVerdict = lifecycle.read {
         if (handle == 0L) return@read AdVerdict.ALLOW
-        val source = page.host?.let { "https://$it/" } ?: page.toString()
+        val source = page.host?.lowercase(java.util.Locale.ROOT)?.trimEnd('.')
+            ?.takeIf { it.isNotEmpty() }?.let { "https://$it/" } ?: page.toString()
         when (val answer = RustAdblock.nativeVerdict(handle, url.toString(), source, requestType(type), method)) {
             "" -> AdVerdict.ALLOW
             BLOCK_ANSWER -> AdVerdict.BLOCK

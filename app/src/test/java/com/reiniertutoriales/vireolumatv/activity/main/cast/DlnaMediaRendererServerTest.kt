@@ -42,6 +42,59 @@ class DlnaMediaRendererServerTest {
         assertEquals(95, DlnaMediaRendererServer.parseHmsSeconds("00:01:35"))
         assertEquals("01:02:03", DlnaMediaRendererServer.formatHmsSeconds(3723))
         assertEquals("a&b'c", DlnaMediaRendererServer.xmlUnescape("a&#38;b&#x27;c"))
+        assertEquals(4, DlnaPlayerDialog.readBoundedImageBytes(ByteArray(4) { 1 }.inputStream(), maxBytes = 4)?.size)
+        org.junit.Assert.assertNull(DlnaPlayerDialog.readBoundedImageBytes(ByteArray(5) { 1 }.inputStream(), maxBytes = 4))
+        org.junit.Assert.assertNull(DlnaPlayerDialog.readBoundedImageBytes(ByteArray(0).inputStream(), maxBytes = 4))
+    }
+
+    @Test
+    fun fetchBoundedImageBytesFollowsValidRedirectsAndRejectsUnsafeOrOversizedOnes() {
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        val payload = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)
+        val oversized = ByteArray(16) { 0x42 }
+        server.createContext("/redirect-relative") { exchange ->
+            exchange.responseHeaders.add("Location", "/final.png")
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        server.createContext("/redirect-unsafe") { exchange ->
+            exchange.responseHeaders.add("Location", "file:///etc/passwd")
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        server.createContext("/redirect-loop") { exchange ->
+            exchange.responseHeaders.add("Location", "/redirect-loop")
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        server.createContext("/final.png") { exchange ->
+            exchange.sendResponseHeaders(200, payload.size.toLong())
+            exchange.responseBody.use { it.write(payload) }
+        }
+        server.createContext("/oversized-stream.png") { exchange ->
+            // Chunked / undeclared Content-Length exceeding maxBytes
+            exchange.sendResponseHeaders(200, 0)
+            exchange.responseBody.use { it.write(oversized) }
+        }
+        server.start()
+        try {
+            val base = "http://127.0.0.1:${server.address.port}"
+            org.junit.Assert.assertArrayEquals(
+                payload,
+                DlnaPlayerDialog.fetchBoundedImageBytes("$base/redirect-relative", maxBytes = 8),
+            )
+            org.junit.Assert.assertNull(
+                DlnaPlayerDialog.fetchBoundedImageBytes("$base/redirect-unsafe", maxBytes = 8),
+            )
+            org.junit.Assert.assertNull(
+                DlnaPlayerDialog.fetchBoundedImageBytes("$base/redirect-loop", maxBytes = 8, maxRedirects = 2),
+            )
+            org.junit.Assert.assertNull(
+                DlnaPlayerDialog.fetchBoundedImageBytes("$base/oversized-stream.png", maxBytes = 8),
+            )
+        } finally {
+            server.stop(0)
+        }
     }
 
     @Test

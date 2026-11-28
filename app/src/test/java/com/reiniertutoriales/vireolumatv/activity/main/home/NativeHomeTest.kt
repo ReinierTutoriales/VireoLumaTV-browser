@@ -263,6 +263,57 @@ class NativeHomeTest {
         }
     }
 
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun homeTilesLoadStoredFaviconsAfterMemoryCacheIsClearedWithoutNetworkRequests() = Fixture().use { f ->
+        val previousStore = com.reiniertutoriales.vireolumatv.singleton.Favicons.store
+        val directory = com.reiniertutoriales.vireolumatv.singleton.Favicons.directory
+        directory.deleteRecursively()
+        directory.mkdirs()
+        val storedFile = java.io.File(directory, "stored-favorite.png")
+        android.graphics.Bitmap.createBitmap(16, 16, android.graphics.Bitmap.Config.ARGB_8888).also { bmp ->
+            bmp.eraseColor(android.graphics.Color.GREEN)
+            storedFile.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            bmp.recycle()
+        }
+        val networkHits = java.util.concurrent.atomic.AtomicInteger()
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            networkHits.incrementAndGet()
+            exchange.sendResponseHeaders(404, -1)
+            exchange.close()
+        }
+        server.start()
+        val uncachedUrl = "http://127.0.0.1:${server.address.port}/"
+        val favorite = Favorite().apply { title = "Saved favorite"; url = "https://saved-icon.test/" }
+        favorite.id = runBlocking { AppDatabase.db.favoriteDao().insert(favorite) }
+        AppContext.config.privateBrowsing = false
+        com.reiniertutoriales.vireolumatv.singleton.Favicons.clear()
+        com.reiniertutoriales.vireolumatv.singleton.Favicons.store = object : com.reiniertutoriales.vireolumatv.singleton.Favicons.Store {
+            override suspend fun find(host: String) =
+                if (host == "saved-icon.test") com.reiniertutoriales.vireolumatv.model.SiteSettings(host).apply { favicon = storedFile.name }
+                else null
+        }
+        try {
+            assertNull("Memory cache starts empty, as after a cold restart or trimMemory()",
+                com.reiniertutoriales.vireolumatv.singleton.Favicons.cached("saved-icon.test"))
+            f.home.update(f.tab)
+            f.finishRead("{\"raw\":[${org.json.JSONObject.quote(uncachedUrl)}],\"hidden\":false}")
+            f.drain()
+            org.junit.Assert.assertNotNull(
+                "Home tile composition must load the persisted icon into memory when not yet cached",
+                com.reiniertutoriales.vireolumatv.singleton.Favicons.cached("saved-icon.test"),
+            )
+            assertEquals("Opening Home with an empty memory cache must make zero network requests",
+                0, networkHits.get())
+        } finally {
+            server.stop(0)
+            com.reiniertutoriales.vireolumatv.singleton.Favicons.store = previousStore
+            com.reiniertutoriales.vireolumatv.singleton.Favicons.clear()
+            directory.deleteRecursively()
+            runBlocking { AppDatabase.db.favoriteDao().delete(favorite) }
+        }
+    }
+
     @RoboConfig(qualifiers = "ldrtl-w960dp-h540dp-mdpi", fontScale = 1.5f)
     @Test fun largeTextAndRtlLeaveTheNativeControlsMeasurableAndReachable() = Fixture().use { f ->
         f.home.update(f.tab)
