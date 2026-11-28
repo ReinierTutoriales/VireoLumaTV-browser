@@ -21,10 +21,8 @@ import com.reiniertutoriales.vireolumatv.utils.FrameStats
 import com.reiniertutoriales.vireolumatv.utils.IncognitoWebViewData
 import com.reiniertutoriales.vireolumatv.utils.activemodel.ScreenModels
 import com.reiniertutoriales.vireolumatv.webengine.Engines
-import com.reiniertutoriales.vireolumatv.webengine.webview.AdblockPageController
 import com.reiniertutoriales.vireolumatv.webengine.webview.MediaPolicy
 import com.reiniertutoriales.vireolumatv.webengine.webview.WebViewPageEngine
-import com.reiniertutoriales.vireolumatv.webengine.webview.YouTubeAdblockController
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
@@ -73,11 +71,7 @@ class VireoLumaTVApp : Application() {
         AppContext.init(this, Config(getSharedPreferences(PREFS_FILE, MODE_PRIVATE)))
         Engines.install(WebViewPageEngine.Backend)
         Favicons.store = SiteFavicons
-        thread(name = "VireoMediaPolicy", isDaemon = true) {
-            MediaPolicy.prewarm(this)
-            AdblockPageController.prewarm(this)
-            YouTubeAdblockController.prewarm(this)
-        }
+        thread(name = "VireoMediaPolicy", isDaemon = true) { MediaPolicy.prewarm() }
         createDownloadChannel()
         ScreenModels.init(this)
         registerActivityLifecycleCallbacks(EndPrivateProcess)

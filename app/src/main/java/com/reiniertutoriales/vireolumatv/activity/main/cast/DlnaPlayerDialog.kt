@@ -397,6 +397,43 @@ internal class DlnaPlayerDialog(
 
     internal companion object {
         const val MAX_IMAGE_BYTES = 8 * 1024 * 1024
+        const val MAX_IMAGE_REDIRECTS = 5
+
+        internal fun fetchBoundedImageBytes(
+            initialUrl: String,
+            maxBytes: Int = MAX_IMAGE_BYTES,
+            maxRedirects: Int = MAX_IMAGE_REDIRECTS,
+        ): ByteArray? {
+            var currentUrl = initialUrl
+            for (hop in 0..maxRedirects) {
+                val parsed = runCatching { android.net.Uri.parse(currentUrl) }.getOrNull()
+                if (!ExternalWebNavigation.isAllowed(parsed)) return null
+                val currentUri = runCatching { URI.create(currentUrl) }.getOrNull() ?: return null
+                val conn = (currentUri.toURL().openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    connectTimeout = 8_000
+                    readTimeout = 12_000
+                }
+                try {
+                    val code = conn.responseCode
+                    if (code in 300..399 && code != 304) {
+                        if (hop == maxRedirects) return null
+                        val location = conn.getHeaderField("Location")?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: return null
+                        val resolved = runCatching { currentUri.resolve(location).toString() }.getOrNull()
+                            ?: return null
+                        currentUrl = resolved
+                        continue
+                    }
+                    if (code !in 200..299) return null
+                    if (conn.contentLengthLong > maxBytes) return null
+                    return conn.inputStream.use { readBoundedImageBytes(it, maxBytes) }
+                } finally {
+                    conn.disconnect()
+                }
+            }
+            return null
+        }
 
         internal fun readBoundedImageBytes(input: InputStream, maxBytes: Int = MAX_IMAGE_BYTES): ByteArray? {
             val out = ByteArrayOutputStream()

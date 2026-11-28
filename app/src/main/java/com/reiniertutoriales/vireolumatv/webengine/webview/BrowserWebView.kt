@@ -37,7 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * certificate warning) and the page features around it. The page's requests are handled by
  * [BrowserChromeClient], loading by [BrowserWebViewClient] and permissions by [PagePermissions].
  */
-@SuppressLint("SetJavaScriptEnabled", "ViewConstructor", "RequiresFeature")
+@SuppressLint("SetJavaScriptEnabled", "ViewConstructor")
 open class BrowserWebView(context: Context, internal val engine: WebViewPageEngine) : WebView(context) {
     /** The browser window while the tab is shown, null while it is detached. */
     internal val window get() = engine.window
@@ -108,33 +108,36 @@ open class BrowserWebView(context: Context, internal val engine: WebViewPageEngi
         }
         // The synchronous all-frame bridge exposes filters only, never privileged actions.
         addJavascriptInterface(FilterBridge(engine), JS_INTERFACE_NAME)
-        if (usesWebMessageBridge) {
-            // Top-level warning only. An embedded frame cannot approve another site's certificate.
-            WebViewCompat.addWebMessageListener(this, "VireoCertificate", setOf("*")) {
-                    _, message, _, isMainFrame, _ ->
-                // Ignore callbacks queued for a tab that was destroyed or replaced.
-                if (destroyed.get() || engine.view !== this) return@addWebMessageListener
-                if (mayApproveCertificateMessage(isMainFrame, message.data, url, ASSET_BASE,
-                        shownCertificateError() != null)) {
-                    engine.privileged.approveCertificate()
-                }
-            }
-            // Blob downloads of the visible page's own main frame; see DownloadMessage.
-            WebViewCompat.addWebMessageListener(this, "VireoDownload", setOf("*")) {
-                    _, message, sourceOrigin, isMainFrame, reply ->
-                if (destroyed.get() || engine.view !== this) return@addWebMessageListener
-                val document = downloadMessageDocument(isMainFrame, sourceOrigin, url?.toUri())
-                    ?: return@addWebMessageListener
-                val request = DownloadMessage.parse(message.data) ?: return@addWebMessageListener
-                engine.privileged.onDownloadMessage(request, document,
-                    { if (engine.view === this) webOrigin(url?.toUri()) else null }) {
-                    // The asynchronous reply belongs to this WebView, never its replacement.
-                    if (engine.view === this) reply.postMessage(it)
-                }
-            }
-        }
+        if (usesWebMessageBridge) installWebMessageListeners()
         // Before the first navigation, so the first page already sees the codec policy.
         mediaPolicy.refresh()
+    }
+
+    @SuppressLint("RequiresFeature")
+    private fun installWebMessageListeners() {
+        // Top-level warning only. An embedded frame cannot approve another site's certificate.
+        WebViewCompat.addWebMessageListener(this, "VireoCertificate", setOf("*")) {
+                _, message, _, isMainFrame, _ ->
+            // Ignore callbacks queued for a tab that was destroyed or replaced.
+            if (destroyed.get() || engine.view !== this) return@addWebMessageListener
+            if (mayApproveCertificateMessage(isMainFrame, message.data, url, ASSET_BASE,
+                    shownCertificateError() != null)) {
+                engine.privileged.approveCertificate()
+            }
+        }
+        // Blob downloads of the visible page's own main frame; see DownloadMessage.
+        WebViewCompat.addWebMessageListener(this, "VireoDownload", setOf("*")) {
+                _, message, sourceOrigin, isMainFrame, reply ->
+            if (destroyed.get() || engine.view !== this) return@addWebMessageListener
+            val document = downloadMessageDocument(isMainFrame, sourceOrigin, url?.toUri())
+                ?: return@addWebMessageListener
+            val request = DownloadMessage.parse(message.data) ?: return@addWebMessageListener
+            engine.privileged.onDownloadMessage(request, document,
+                { if (engine.view === this) webOrigin(url?.toUri()) else null }) {
+                // The asynchronous reply belongs to this WebView, never its replacement.
+                if (engine.view === this) reply.postMessage(it)
+            }
+        }
     }
 
     /**

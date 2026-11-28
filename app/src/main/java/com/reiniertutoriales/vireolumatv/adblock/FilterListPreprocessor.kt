@@ -110,12 +110,16 @@ object FilterListPreprocessor {
 
     /** `rule$popup[,opts]` -> `rule$document[,opts]`; null when the line is not a popup rule. */
     internal fun popupLine(line: String): String? {
-        // Regex rules can contain '$' inside the pattern; they are rare in popup sections.
-        if (line.startsWith("/") && line.endsWith("/")) return null
-        val dollar = line.lastIndexOf('$')
+        val bodyStart = if (line.startsWith("@@")) 2 else 0
+        val dollar = if (line.startsWith("/", bodyStart)) {
+            // A regex rule ends at the closing '/$' before its modifiers; an optionless '/.../' has none.
+            val close = line.lastIndexOf("/$")
+            if (close <= bodyStart) return null
+            close + 1
+        } else {
+            line.lastIndexOf('$')
+        }
         if (dollar < 0 || dollar == line.length - 1 || line.indexOf("popu", dollar + 1) < 0) return null
-        val pattern = line.substring(0, dollar).removePrefix("@@")
-        if (pattern.startsWith("/") && pattern.endsWith("/")) return null
         val options = line.substring(dollar + 1).split(',')
         if (options.none { it == "popup" || it == "popunder" }) return null
         val rewritten = options.filter { it != "popup" && it != "popunder" && it != "document" && it != "doc" }

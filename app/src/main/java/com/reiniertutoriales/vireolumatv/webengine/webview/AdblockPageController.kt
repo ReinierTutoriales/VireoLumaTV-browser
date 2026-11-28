@@ -15,21 +15,15 @@ internal class AdblockPageController(private val view: WebView) {
     private var enabled = false
     private val registrations = ArrayList<ScriptHandler>(2)
 
-    private fun scripts(): List<String> = loadScripts(view.context)
+    private fun scripts(): List<String> = sources ?: synchronized(Companion) {
+        sources ?: listOf("window_open_decoy.js", "adblock/page_filters.js")
+            .map { path -> compact(view.context.assets.open(path).bufferedReader().use { it.readText() }) }
+            .also { sources = it }
+    }
 
     companion object {
         // Shared by every WebView: the text is parsed in each frame, so it is read and trimmed once.
         @Volatile private var sources: List<String>? = null
-
-        internal fun loadScripts(context: android.content.Context): List<String> = sources ?: synchronized(this) {
-            sources ?: listOf("window_open_decoy.js", "adblock/page_filters.js")
-                .map { path -> compact(context.assets.open(path).bufferedReader().use { it.readText() }) }
-                .also { sources = it }
-        }
-
-        fun prewarm(context: android.content.Context) {
-            runCatching { loadScripts(context) }
-        }
 
         /**
          * Drops indentation and whole-line comments (about a quarter of the text). Safe for these

@@ -93,12 +93,8 @@ internal object MediaPolicy {
         }.toMap()
     }
 
-    /** Off the main thread at start-up, so the first WebView does not wait for MediaCodecList or asset reads. */
-    fun prewarm(context: Context? = null) {
-        hardwareVideo
-        detectedBlockedCodecs
-        if (context != null) runCatching { loadTemplate(context) }
-    }
+    /** Off the main thread at start-up, so the first WebView does not wait for MediaCodecList. */
+    fun prewarm() { hardwareVideo }
 
     /**
      * Android 10+ decoders list the sizes and rates they sustain (performance points, measured by
@@ -163,16 +159,14 @@ internal object MediaPolicy {
     @Volatile private var template: String? = null
     @Volatile private var rendered: Pair<String, String>? = null
 
-    private fun loadTemplate(context: Context): String = template ?: synchronized(this) {
-        template ?: AdblockPageController.compact(
-            context.assets.open("media_policy.js").bufferedReader().use { it.readText() }
-        ).also { template = it }
-    }
-
     /** Renders `media_policy.js` once per distinct [json] policy across all WebView instances. */
     internal fun script(context: Context, json: String): String {
         rendered?.let { (cachedJson, cachedScript) -> if (cachedJson == json) return cachedScript }
-        val base = loadTemplate(context)
+        val base = template ?: synchronized(this) {
+            template ?: AdblockPageController.compact(
+                context.assets.open("media_policy.js").bufferedReader().use { it.readText() }
+            ).also { template = it }
+        }
         return base.replace("__VIREO_MEDIA_POLICY__", json).also {
             rendered = json to it
         }
