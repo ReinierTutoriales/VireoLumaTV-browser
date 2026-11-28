@@ -37,7 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * certificate warning) and the page features around it. The page's requests are handled by
  * [BrowserChromeClient], loading by [BrowserWebViewClient] and permissions by [PagePermissions].
  */
-@SuppressLint("SetJavaScriptEnabled", "ViewConstructor")
+@SuppressLint("SetJavaScriptEnabled", "ViewConstructor", "RequiresFeature")
 open class BrowserWebView(context: Context, internal val engine: WebViewPageEngine) : WebView(context) {
     /** The browser window while the tab is shown, null while it is detached. */
     internal val window get() = engine.window
@@ -94,7 +94,6 @@ open class BrowserWebView(context: Context, internal val engine: WebViewPageEngi
         if (count > 0 && !destroyed.get()) window?.onAdsBlocked(count)
     }
 
-    @android.annotation.SuppressLint("RequiresFeature")
     init {
         PageSettings.apply(settings, config)
         // A long press opens the pointer menu instead of WebView's own selection.

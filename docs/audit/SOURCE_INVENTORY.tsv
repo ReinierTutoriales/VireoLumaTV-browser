@@ -174,7 +174,7 @@ app/src/main/java/com/reiniertutoriales/vireolumatv/utils/BundleBytes.kt	PROPIO
 app/src/main/java/com/reiniertutoriales/vireolumatv/utils/Connectivity.kt	PROPIO
 app/src/main/java/com/reiniertutoriales/vireolumatv/utils/CookiePersistence.kt	PROPIO
 app/src/main/java/com/reiniertutoriales/vireolumatv/utils/Dates.kt	PROPIO
-app/src/main/java/com/reiniertutoriales/vireolumatv/utils/Extensions.kt	ELIMINADO
+app/src/main/java/com/reiniertutoriales/vireolumatv/utils/Extensions.kt	REESCRITO
 app/src/main/java/com/reiniertutoriales/vireolumatv/utils/FileNames.kt	REESCRITO
 app/src/main/java/com/reiniertutoriales/vireolumatv/utils/FileUtils.kt	ELIMINADO
 app/src/main/java/com/reiniertutoriales/vireolumatv/utils/FrameStats.kt	PROPIO
