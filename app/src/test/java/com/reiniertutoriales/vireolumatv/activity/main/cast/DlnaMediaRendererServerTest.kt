@@ -42,6 +42,9 @@ class DlnaMediaRendererServerTest {
         assertEquals(95, DlnaMediaRendererServer.parseHmsSeconds("00:01:35"))
         assertEquals("01:02:03", DlnaMediaRendererServer.formatHmsSeconds(3723))
         assertEquals("a&b'c", DlnaMediaRendererServer.xmlUnescape("a&#38;b&#x27;c"))
+        assertEquals(4, DlnaPlayerDialog.readBoundedImageBytes(ByteArray(4) { 1 }.inputStream(), maxBytes = 4)?.size)
+        org.junit.Assert.assertNull(DlnaPlayerDialog.readBoundedImageBytes(ByteArray(5) { 1 }.inputStream(), maxBytes = 4))
+        org.junit.Assert.assertNull(DlnaPlayerDialog.readBoundedImageBytes(ByteArray(0).inputStream(), maxBytes = 4))
     }
 
     @Test

@@ -94,6 +94,7 @@ open class BrowserWebView(context: Context, internal val engine: WebViewPageEngi
         if (count > 0 && !destroyed.get()) window?.onAdsBlocked(count)
     }
 
+    @android.annotation.SuppressLint("RequiresFeature")
     init {
         PageSettings.apply(settings, config)
         // A long press opens the pointer menu instead of WebView's own selection.

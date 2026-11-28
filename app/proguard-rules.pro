@@ -1,7 +1,7 @@
 # Release shrinking rules beyond the defaults of proguard-android-optimize.txt.
 
 # Pages call the JavaScript bridge by method name.
--keepclassmembers class com.reiniertutoriales.vireolumatv.webengine.webview.PageBridge {
+-keepclassmembers class com.reiniertutoriales.vireolumatv.webengine.webview.FilterBridge {
     @android.webkit.JavascriptInterface public <methods>;
 }
 
