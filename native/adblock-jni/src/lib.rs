@@ -67,25 +67,30 @@ impl Blocker {
         Blocker { engine, scoped, pages: Mutex::new(VecDeque::with_capacity(PAGES)) }
     }
 
-    /// Keeps the generic-hiding inputs of `resources`, computed for `url`.
+    /// Keeps the generic-hiding inputs of `resources`, computed for `url` (without `#fragment`).
     fn remember(&self, url: &str, resources: &UrlSpecificResources) -> Arc<PageHiding> {
+        let key = page_key(url);
         let page = Arc::new(PageHiding { generichide: resources.generichide, exceptions: resources.exceptions.clone() });
         let mut pages = self.pages.lock().unwrap_or_else(|e| e.into_inner());
-        pages.retain(|(known, _)| known != url);
+        pages.retain(|(known, _)| known != key);
         pages.truncate(PAGES - 1);
-        pages.push_front((url.to_owned(), Arc::clone(&page)));
+        pages.push_front((key.to_owned(), Arc::clone(&page)));
         page
     }
 
-    /// Generic-hiding inputs for `url`, from [remember] or computed once.
+    /// Generic-hiding inputs for `url`, from [remember] or computed once, promoted as LRU.
     fn page(&self, url: &str) -> Arc<PageHiding> {
+        let key = page_key(url);
         {
-            let pages = self.pages.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some((_, page)) = pages.iter().find(|(known, _)| known == url) {
-                return Arc::clone(page);
+            let mut pages = self.pages.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(index) = pages.iter().position(|(known, _)| known == key) {
+                let entry = pages.remove(index).unwrap();
+                let page = Arc::clone(&entry.1);
+                pages.push_front(entry);
+                return page;
             }
         }
-        self.remember(url, &self.engine.url_cosmetic_resources(url))
+        self.remember(key, &self.engine.url_cosmetic_resources(key))
     }
 
     /// Writes the container part by part: the engine's bytes are not copied into a second buffer.
@@ -123,14 +128,19 @@ impl Blocker {
             return result;
         }
         let Some(scoped) = self.scoped.as_ref().and_then(|s| s.check(request, hostname(source))) else { return result };
-        if !scoped.important {
-            if result.exception.is_some()
-                || self.engine.check_network_request_subset(request, true, false).exception.is_some() {
-                return result;
-            }
+        if !scoped.important
+            && (result.exception.is_some()
+                || self.engine.check_network_request_subset(request, true, false).exception.is_some())
+        {
+            return result;
         }
         scoped
     }
+}
+
+/// Document URL without `#fragment`, since cosmetic rules only depend on scheme, host, path and query.
+fn page_key(url: &str) -> &str {
+    url.split('#').next().unwrap_or(url)
 }
 
 /// Compiles lists one at a time into a [Blocker].
@@ -595,12 +605,19 @@ mod tests {
             assert_eq!(hidden("https://other.test/"), vec!["#banner", ".ad", ".promo"]);
             assert!(hidden("https://quiet.test/").is_empty());
         }
-        // The page filters request seeds the same entry.
-        let url = "https://seeded.test/";
-        engine.remember(url, &engine.engine.url_cosmetic_resources(url));
-        assert_eq!(hidden(url), vec!["#banner", ".ad", ".promo"]);
-        for i in 0..PAGES * 2 {
+        // The page filters request seeds the same entry, and #fragments reuse it and promote LRU order.
+        let url = "https://seeded.test/watch?v=1";
+        let seeded = engine.remember(&format!("{url}#t=10"), &engine.engine.url_cosmetic_resources(url));
+        assert!(Arc::ptr_eq(&seeded, &engine.page(&format!("{url}#t=20"))));
+        for i in 0..PAGES - 1 {
             hidden(&format!("https://p{i}.test/"));
+        }
+        // Touching the seeded entry promotes it to the front so the next insert does not evict it.
+        assert!(Arc::ptr_eq(&seeded, &engine.page(url)));
+        hidden("https://overflow.test/");
+        assert!(Arc::ptr_eq(&seeded, &engine.page(url)));
+        for i in 0..PAGES * 2 {
+            hidden(&format!("https://evict{i}.test/"));
         }
         assert_eq!(engine.pages.lock().unwrap().len(), PAGES);
         assert_eq!(hidden("https://site.test/"), vec!["#banner", ".ad"]);

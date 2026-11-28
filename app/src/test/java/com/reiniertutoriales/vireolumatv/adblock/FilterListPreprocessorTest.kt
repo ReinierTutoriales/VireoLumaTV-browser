@@ -19,6 +19,8 @@ class FilterListPreprocessorTest {
             example.test##.ad-box
             ||network.test/#anchor${'$'}popup
             /regex${'$'}popup/
+            /^https?:\/\/([a-z0-9]+\.)?evil\.test\/.*${'$'}/${'$'}popup,domain=foo.test
+            @@/^https?:\/\/ok\.test\/.*${'$'}/${'$'}popup
         """.trimIndent())
         assertEquals(listOf(
             "||popads.test^${'$'}document",

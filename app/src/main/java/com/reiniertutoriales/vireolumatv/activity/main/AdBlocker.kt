@@ -651,20 +651,22 @@ class AdBlocker @JvmOverloads constructor(
      * [method] is the request's HTTP method: `$method=` rules (HEAD probes, GET-only media) use it.
      */
     fun verdict(url: Uri, type: String?, baseUri: Uri, method: String = "GET"): AdVerdict {
-        val baseHost = baseUri.host ?: return AdVerdict.ALLOW
+        val baseHost = baseUri.host?.lowercase(Locale.ROOT)?.trimEnd('.')?.takeIf { it.isNotEmpty() }
+            ?: return AdVerdict.ALLOW
         val current = installedClient ?: return AdVerdict.ALLOW
         val text = url.toString()
+        val normalizedMethod = method.trim().uppercase(Locale.ROOT).ifEmpty { "GET" }
         // Methods are short tokens; anything else is not cached.
-        val key = if (text.length <= 2048 && baseHost.length <= 255 && method.length <= 16)
-            DecisionKey(text, type, baseHost, method) else null
+        val key = if (text.length <= 2048 && baseHost.length <= 255 && normalizedMethod.length <= 16)
+            DecisionKey(text, type, baseHost, normalizedMethod) else null
         // LruCache is internally synchronized: cached answers never wait for a native match that
         // another WebView thread is running.
         key?.let { current.decisions.get(it) }?.let { return it }
         val result = try {
             // adblock-rust is Sync: no lock here. It serializes checks internally, which the
             // decision cache above keeps off the path of repeated requests.
-            if (current.blocker.isConcurrent) current.blocker.verdict(url, type, baseUri, method)
-            else synchronized(current.lock) { current.blocker.verdict(url, type, baseUri, method) }
+            if (current.blocker.isConcurrent) current.blocker.verdict(url, type, baseUri, normalizedMethod)
+            else synchronized(current.lock) { current.blocker.verdict(url, type, baseUri, normalizedMethod) }
         } catch (e: Exception) {
             if (current.failureLogged.compareAndSet(false, true)) {
                 Log.e(TAG, "Adblock matcher failed; later requests can retry", e)
@@ -734,11 +736,12 @@ class AdBlocker @JvmOverloads constructor(
      */
     fun pageFilters(pageUrl: String): String {
         val current = installedClient ?: return "{\"pending\":true}"
-        current.pageFilters.get(pageUrl)?.let { return it }
+        val key = pageUrl.substringBefore('#')
+        current.pageFilters.get(key)?.let { return it }
         return try {
-            (if (current.blocker.isConcurrent) current.blocker.pageFilters(pageUrl)
-            else synchronized(current.lock) { current.blocker.pageFilters(pageUrl) })
-                .also { if (pageUrl.length <= 2048) current.pageFilters.put(pageUrl, it) }
+            (if (current.blocker.isConcurrent) current.blocker.pageFilters(key)
+            else synchronized(current.lock) { current.blocker.pageFilters(key) })
+                .also { if (key.length <= 2048) current.pageFilters.put(key, it) }
         } catch (e: Exception) {
             ""
         }

@@ -114,6 +114,8 @@ object FilterListPreprocessor {
         if (line.startsWith("/") && line.endsWith("/")) return null
         val dollar = line.lastIndexOf('$')
         if (dollar < 0 || dollar == line.length - 1 || line.indexOf("popu", dollar + 1) < 0) return null
+        val pattern = line.substring(0, dollar).removePrefix("@@")
+        if (pattern.startsWith("/") && pattern.endsWith("/")) return null
         val options = line.substring(dollar + 1).split(',')
         if (options.none { it == "popup" || it == "popunder" }) return null
         val rewritten = options.filter { it != "popup" && it != "popunder" && it != "document" && it != "doc" }
