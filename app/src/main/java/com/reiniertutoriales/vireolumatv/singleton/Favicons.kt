@@ -72,12 +72,39 @@ object Favicons {
         if (scheme.isEmpty() && !address.contains("://")) return get("https://$address") ?: get("http://$address")
         if (scheme != "http" && scheme != "https") return null
         val url = runCatching { URL(address) }.getOrNull() ?: return null
-        val host = normalizeHost(url.host).ifEmpty { return null }
+        val rawHost = url.host.lowercase(Locale.ROOT).ifEmpty { return null }
+        val host = normalizeHost(rawHost).ifEmpty { return null }
         memory.get(host)?.let { return it }
         val origin = "$scheme://${url.authority.lowercase(Locale.ROOT)}"
         // Wait for another lookup of this host before taking a network permit.
         return hostLocks[(host.hashCode() and Int.MAX_VALUE) % hostLocks.size].withLock {
-            memory.get(host) ?: lookUp(url, host, origin)
+            memory.get(host) ?: lookUp(url, host, rawHost, origin)
+        }
+    }
+
+    /**
+     * The stored icon of [address] from memory or disk, without starting any network request.
+     * Used by Home tiles so opening Home never triggers background HTTP fetches for unvisited sites.
+     */
+    suspend fun stored(address: String): Bitmap? {
+        val scheme = address.substringBefore("://", "").lowercase(Locale.ROOT)
+        if (scheme.isEmpty() && !address.contains("://")) return stored("https://$address")
+        if (scheme != "http" && scheme != "https") return null
+        val url = runCatching { URL(address) }.getOrNull() ?: return null
+        val rawHost = url.host.lowercase(Locale.ROOT).ifEmpty { return null }
+        val host = normalizeHost(rawHost).ifEmpty { return null }
+        memory.get(host)?.let { return it }
+        if (AppContext.config.privateBrowsing) return null
+        return hostLocks[(host.hashCode() and Int.MAX_VALUE) % hostLocks.size].withLock {
+            memory.get(host) ?: try {
+                val row = withContext(Dispatchers.IO) { findStoredRow(host, rawHost) }
+                stored(row)?.also { memory.put(host, it) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "Stored icon unavailable for $host", error)
+                null
+            }
         }
     }
 
@@ -89,6 +116,9 @@ object Favicons {
             .getOrDefault(host.trim().trimEnd('.'))
             .lowercase(Locale.ROOT)
 
+    private suspend fun findStoredRow(host: String, rawHost: String): SiteSettings? =
+        store.find(host) ?: if (rawHost != host) store.find(rawHost) else null
+
     /** Frees memory; the retry pauses stay, so memory pressure cannot start a burst of lookups. */
     fun trimMemory() = memory.evictAll()
 
@@ -97,12 +127,12 @@ object Favicons {
         failedAt.evictAll()
     }
 
-    private suspend fun lookUp(url: URL, host: String, origin: String): Bitmap? {
+    private suspend fun lookUp(url: URL, host: String, rawHost: String, origin: String): Bitmap? {
         failedAt.get(origin)?.let { if (SystemClock.elapsedRealtime() - it < RETRY_AFTER_MS) return null }
         val privateMode = AppContext.config.privateBrowsing
         val icon = try {
-            val row = if (privateMode) null else withContext(Dispatchers.IO) { store.find(host) }
-            stored(row) ?: fromSite(url)?.also { if (!privateMode) save(host, it, row) }
+            val row = if (privateMode) null else withContext(Dispatchers.IO) { findStoredRow(host, rawHost) }
+            stored(row) ?: fromSite(url)?.also { if (!privateMode) save(host, it, row?.takeIf { it.hostName == host }) }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {

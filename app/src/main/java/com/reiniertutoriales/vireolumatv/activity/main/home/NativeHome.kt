@@ -619,7 +619,7 @@ internal class NativeHome(private val browser: MainActivity, private val host: F
         val initialIcon = remember(tile.url) { tile.url?.let { it.toUri().host }?.let(Favicons::cached) }
         var favicon by remember(tile.url) { mutableStateOf(initialIcon) }
         if (favicon == null && tile.url != null) {
-            LaunchedEffect(tile.url) { favicon = Favicons.get(tile.url) }
+            LaunchedEffect(tile.url) { favicon = Favicons.stored(tile.url) }
         }
         Column(
             Modifier.testTag("home_tile_${tile.key}").padding(6.dp).fillMaxWidth()
