@@ -72,7 +72,7 @@ object Favicons {
         if (scheme.isEmpty() && !address.contains("://")) return get("https://$address") ?: get("http://$address")
         if (scheme != "http" && scheme != "https") return null
         val url = runCatching { URL(address) }.getOrNull() ?: return null
-        val host = url.host.lowercase(Locale.ROOT).ifEmpty { return null }
+        val host = normalizeHost(url.host).ifEmpty { return null }
         memory.get(host)?.let { return it }
         val origin = "$scheme://${url.authority.lowercase(Locale.ROOT)}"
         // Wait for another lookup of this host before taking a network permit.
@@ -82,7 +82,12 @@ object Favicons {
     }
 
     /** The icon already in memory for [host], without any lookup. */
-    fun cached(host: String): Bitmap? = memory.get(host.lowercase(Locale.ROOT))
+    fun cached(host: String): Bitmap? = memory.get(normalizeHost(host))
+
+    internal fun normalizeHost(host: String): String =
+        runCatching { java.net.IDN.toASCII(host.trim().trimEnd('.'), java.net.IDN.ALLOW_UNASSIGNED) }
+            .getOrDefault(host.trim().trimEnd('.'))
+            .lowercase(Locale.ROOT)
 
     /** Frees memory; the retry pauses stay, so memory pressure cannot start a burst of lookups. */
     fun trimMemory() = memory.evictAll()
@@ -146,16 +151,10 @@ object Favicons {
     private fun isWeb(address: String) =
         runCatching { URL(address).protocol.lowercase(Locale.ROOT) in setOf("http", "https") }.getOrDefault(false)
 
-    private fun download(address: String): ByteArray? {
-        val connection = URL(address).openConnection()
-        connection.connectTimeout = CONNECT_TIMEOUT_MS
-        connection.readTimeout = READ_TIMEOUT_MS
-        try {
-            return connection.getInputStream().use { it.readAtMost(MAX_BYTES) }
-        } finally {
-            (connection as? HttpURLConnection)?.disconnect()
+    private fun download(address: String): ByteArray? =
+        IconFinder.openFollowingRedirects(URL(address), CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS) { _, stream ->
+            stream.readAtMost(MAX_BYTES)
         }
-    }
 
     /** Decodes at most [MAX_SIDE] px a side, halving the resolution as needed. */
     private fun decode(bytes: ByteArray): Bitmap? {

@@ -406,7 +406,7 @@ internal class DlnaPlayerDialog(
         ): ByteArray? {
             var currentUrl = initialUrl
             for (hop in 0..maxRedirects) {
-                val parsed = runCatching { android.net.Uri.parse(currentUrl) }.getOrNull()
+                val parsed = runCatching { currentUrl.toUri() }.getOrNull()
                 if (!ExternalWebNavigation.isAllowed(parsed)) return null
                 val currentUri = runCatching { URI.create(currentUrl) }.getOrNull() ?: return null
                 val conn = (currentUri.toURL().openConnection() as HttpURLConnection).apply {

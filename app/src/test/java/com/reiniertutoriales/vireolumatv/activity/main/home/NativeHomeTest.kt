@@ -263,6 +263,45 @@ class NativeHomeTest {
         }
     }
 
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun homeTilesLoadStoredFaviconsAfterMemoryCacheIsCleared() = Fixture().use { f ->
+        val previousStore = com.reiniertutoriales.vireolumatv.singleton.Favicons.store
+        val directory = com.reiniertutoriales.vireolumatv.singleton.Favicons.directory
+        directory.deleteRecursively()
+        directory.mkdirs()
+        val storedFile = java.io.File(directory, "stored-favorite.png")
+        android.graphics.Bitmap.createBitmap(16, 16, android.graphics.Bitmap.Config.ARGB_8888).also { bmp ->
+            bmp.eraseColor(android.graphics.Color.GREEN)
+            storedFile.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            bmp.recycle()
+        }
+        val favorite = Favorite().apply { title = "Saved favorite"; url = "https://saved-icon.test/" }
+        favorite.id = runBlocking { AppDatabase.db.favoriteDao().insert(favorite) }
+        AppContext.config.privateBrowsing = false
+        com.reiniertutoriales.vireolumatv.singleton.Favicons.clear()
+        com.reiniertutoriales.vireolumatv.singleton.Favicons.store = object : com.reiniertutoriales.vireolumatv.singleton.Favicons.Store {
+            override suspend fun find(host: String) =
+                if (host == "saved-icon.test") com.reiniertutoriales.vireolumatv.model.SiteSettings(host).apply { favicon = storedFile.name }
+                else null
+        }
+        try {
+            assertNull("Memory cache starts empty, as after a cold restart or trimMemory()",
+                com.reiniertutoriales.vireolumatv.singleton.Favicons.cached("saved-icon.test"))
+            f.home.update(f.tab)
+            f.finishRead("{\"raw\":\"[\\\"https://saved-icon.test/\\\"]\",\"hidden\":false}")
+            f.drain()
+            org.junit.Assert.assertNotNull(
+                "Home tile composition must load the persisted icon into memory when not yet cached",
+                com.reiniertutoriales.vireolumatv.singleton.Favicons.cached("saved-icon.test"),
+            )
+        } finally {
+            com.reiniertutoriales.vireolumatv.singleton.Favicons.store = previousStore
+            com.reiniertutoriales.vireolumatv.singleton.Favicons.clear()
+            directory.deleteRecursively()
+            runBlocking { AppDatabase.db.favoriteDao().delete(favorite) }
+        }
+    }
+
     @RoboConfig(qualifiers = "ldrtl-w960dp-h540dp-mdpi", fontScale = 1.5f)
     @Test fun largeTextAndRtlLeaveTheNativeControlsMeasurableAndReachable() = Fixture().use { f ->
         f.home.update(f.tab)

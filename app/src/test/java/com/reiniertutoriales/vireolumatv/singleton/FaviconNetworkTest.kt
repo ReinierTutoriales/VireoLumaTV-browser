@@ -94,6 +94,78 @@ class FaviconNetworkTest {
         } finally { server.stop(0); Favicons.clear() }
     }
 
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun redirectedPageAndIconPersistAndReloadOfflineAfterMemoryTrim() = runBlocking {
+        val app = RuntimeEnvironment.getApplication()
+        AppContext.init(app, Config(app.getSharedPreferences("favicon-redirect-offline-test", 0)).apply {
+            privateBrowsing = false
+        })
+        Favicons.clear()
+        val directory = Favicons.directory
+        directory.deleteRecursively()
+        directory.mkdirs()
+        val rows = HashMap<String, com.reiniertutoriales.vireolumatv.model.SiteSettings>()
+        val previousStore = Favicons.store
+        Favicons.store = object : Favicons.Store {
+            override suspend fun find(host: String) = rows[host]
+            override suspend fun insert(row: com.reiniertutoriales.vireolumatv.model.SiteSettings) { rows[row.hostName] = row }
+            override suspend fun update(row: com.reiniertutoriales.vireolumatv.model.SiteSettings) { rows[row.hostName] = row }
+        }
+        val bitmap = android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(android.graphics.Color.BLUE)
+        val pngBytes = java.io.ByteArrayOutputStream().also {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }.toByteArray()
+        bitmap.recycle()
+
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/start") { exchange ->
+            exchange.responseHeaders.add("Location", "/app/home.html")
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        server.createContext("/app/home.html") { exchange ->
+            // Relative icon href that must resolve against /app/home.html, not /start
+            val html = "<head><link rel=\"icon\" href=\"assets/logo.png\" sizes=\"120x120\"></head>".toByteArray()
+            exchange.sendResponseHeaders(200, html.size.toLong())
+            exchange.responseBody.use { it.write(html) }
+        }
+        server.createContext("/app/assets/logo.png") { exchange ->
+            exchange.responseHeaders.add("Location", "/cdn/final-logo.png")
+            exchange.sendResponseHeaders(301, -1)
+            exchange.close()
+        }
+        server.createContext("/cdn/final-logo.png") { exchange ->
+            exchange.responseHeaders.add("Content-Type", "image/png")
+            exchange.sendResponseHeaders(200, pngBytes.size.toLong())
+            exchange.responseBody.use { it.write(pngBytes) }
+        }
+        server.start()
+        val port = server.address.port
+        try {
+            val url = "http://127.0.0.1:$port/start"
+            val fetched = requireNotNull(Favicons.get(url))
+            assertEquals(android.graphics.Color.BLUE, fetched.getPixel(0, 0))
+            assertEquals("127.0.0.1", rows.keys.single())
+            assertSame(fetched, Favicons.cached("127.0.0.1."))
+            assertEquals("xn--bcher-kva.test", Favicons.normalizeHost("BÜCHER.test."))
+
+            // Simulate app restart + offline (server stopped and memory cache cleared).
+            server.stop(0)
+            Favicons.clear()
+            assertNull(Favicons.cached("127.0.0.1"))
+            val offlineReloaded = requireNotNull(Favicons.get("http://127.0.0.1:$port/another-path"))
+            assertEquals(android.graphics.Color.BLUE, offlineReloaded.getPixel(0, 0))
+            assertSame(offlineReloaded, Favicons.cached("127.0.0.1"))
+        } finally {
+            runCatching { server.stop(0) }
+            Favicons.store = previousStore
+            Favicons.clear()
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun htmlAndManifestCandidateStorageIsBounded() {
         val extractor = IconFinder()
         val html = "<head>" + (1..1000).joinToString("") { "<link rel=\"icon\" href=\"/$it.png\">" } + "</head>"

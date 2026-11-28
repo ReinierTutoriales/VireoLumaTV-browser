@@ -616,7 +616,11 @@ internal class NativeHome(private val browser: MainActivity, private val host: F
             editing && tile.movable -> stringResource(R.string.home_edit_item).replace("%s", tile.title)
             else -> tile.title
         }
-        val favicon = tile.url?.let { it.toUri().host }?.let(Favicons::cached)
+        val initialIcon = remember(tile.url) { tile.url?.let { it.toUri().host }?.let(Favicons::cached) }
+        var favicon by remember(tile.url) { mutableStateOf(initialIcon) }
+        if (favicon == null && tile.url != null) {
+            LaunchedEffect(tile.url) { favicon = Favicons.get(tile.url) }
+        }
         Column(
             Modifier.testTag("home_tile_${tile.key}").padding(6.dp).fillMaxWidth()
                 .alpha(if (tile.hidden || !tile.enabled) .5f else 1f)
@@ -629,7 +633,8 @@ internal class NativeHome(private val browser: MainActivity, private val host: F
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (favicon != null) Image(favicon.asImageBitmap(), contentDescription = null, modifier = Modifier.size(28.dp))
+            val loadedIcon = favicon
+            if (loadedIcon != null) Image(loadedIcon.asImageBitmap(), contentDescription = null, modifier = Modifier.size(28.dp))
             else TvSymbolIcon(tile.icon, Modifier.size(28.dp))
             Text(tile.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
