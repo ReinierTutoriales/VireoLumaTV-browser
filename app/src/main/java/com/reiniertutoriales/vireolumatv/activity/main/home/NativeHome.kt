@@ -8,6 +8,7 @@ import android.view.View
 import android.view.animation.AnimationUtils
 import android.webkit.WebView
 import android.widget.FrameLayout
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -136,6 +137,7 @@ internal class NativeHome(private val browser: MainActivity, private val host: F
         documentReady(shown)
     }
     private var shortcuts = HomeShortcuts()
+    private var refreshedFavicon by mutableStateOf<String?>(null)
     private var favorites: List<Tile> = emptyList()
     private var searchFocus = FocusRequester()
     private var submitFocus = FocusRequester()
@@ -339,7 +341,10 @@ internal class NativeHome(private val browser: MainActivity, private val host: F
             "add" -> if (shortcuts.urls.size >= HomeShortcuts.MAX) notice(browser.getString(R.string.home_limit, HomeShortcuts.MAX)) else edit(null)
             "edit" -> { editing = !editing; render() }
             "youtube" -> if (!editing) open(HomeShortcuts.YOUTUBE) else if (shortcuts.youtubeHidden) toggleYoutube() else actions(tile)
-            else -> if (!editing) tile.url?.let(::open) else actions(tile)
+            else -> if (!editing) tile.url?.let { url ->
+                fetchFavicon(url)
+                open(url)
+            } else actions(tile)
         }
     }
 
@@ -425,16 +430,30 @@ internal class NativeHome(private val browser: MainActivity, private val host: F
                 val url = HomeShortcuts.address(text) ?: return@setPositiveButton
                 if (old == null && HomeShortcuts.isYoutube(url)) {
                     storage("localStorage.removeItem(${JSONObject.quote(HomeShortcuts.HIDDEN_KEY)});") { shortcuts = it; render() }
-                } else save(if (old == null) shortcuts.urls + url else shortcuts.urls.map { if (it == old) url else it })
+                } else save(
+                    if (old == null) shortcuts.urls + url else shortcuts.urls.map { if (it == old) url else it },
+                    faviconAddress = url,
+                )
             }
             .create()
             .apply { setFieldValue(0, old.orEmpty()) }
             .also { it.show() }
     }
 
-    private fun save(urls: List<String>) {
+    private fun save(urls: List<String>, faviconAddress: String? = null) {
         val value = JSONArray(urls).toString()
-        storage("localStorage.setItem(${JSONObject.quote(HomeShortcuts.KEY)},${JSONObject.quote(value)});") { shortcuts = it; render() }
+        storage("localStorage.setItem(${JSONObject.quote(HomeShortcuts.KEY)},${JSONObject.quote(value)});") {
+            shortcuts = it
+            render()
+            if (faviconAddress != null && faviconAddress in it.urls) fetchFavicon(faviconAddress)
+        }
+    }
+
+    private fun fetchFavicon(url: String) {
+        if (browser.config.privateBrowsing) return
+        browser.lifecycleScope.launch {
+            if (Favicons.get(url) != null) refreshedFavicon = url
+        }
     }
 
     /** No bridge is exposed to sites. Both execution and the callback are bound to this exact Home visit. */
@@ -573,11 +592,15 @@ internal class NativeHome(private val browser: MainActivity, private val host: F
         val interaction = remember { MutableInteractionSource() }
         val focused by interaction.collectIsFocusedAsState()
         val hovered by interaction.collectIsHoveredAsState()
+        val surface by animateColorAsState(
+            targetValue = TvControlColors.surface(focused, hovered),
+            label = "home-submit-surface",
+        )
         val shape = RoundedCornerShape(28.dp)
         val label = stringResource(R.string.home_search)
         Box(
             Modifier.testTag("home_submit").focusRequester(submitFocus).size(56.dp)
-                .background(TvControlColors.surface(focused, hovered), shape)
+                .background(surface, shape)
                 .border(if (focused) 2.dp else 1.dp, TvControlColors.border(focused, hovered), shape)
                 .semantics { contentDescription = label }
                 .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = ::submitSearch),
@@ -610,6 +633,10 @@ internal class NativeHome(private val browser: MainActivity, private val host: F
         val interaction = remember { MutableInteractionSource() }
         val focused by interaction.collectIsFocusedAsState()
         val hovered by interaction.collectIsHoveredAsState()
+        val surface by animateColorAsState(
+            targetValue = if (tile.selected && !focused) TvControlColors.Selected else TvControlColors.surface(focused, hovered),
+            label = "home-tile-surface",
+        )
         val shape = RoundedCornerShape(16.dp)
         val description = when {
             tile.hidden -> stringResource(R.string.home_youtube_removed)
@@ -619,12 +646,12 @@ internal class NativeHome(private val browser: MainActivity, private val host: F
         val initialIcon = remember(tile.url) { tile.url?.let { it.toUri().host }?.let(Favicons::cached) }
         var favicon by remember(tile.url) { mutableStateOf(initialIcon) }
         if (favicon == null && tile.url != null) {
-            LaunchedEffect(tile.url) { favicon = Favicons.stored(tile.url) }
+            LaunchedEffect(tile.url, refreshedFavicon == tile.url) { favicon = Favicons.stored(tile.url) }
         }
         Column(
             Modifier.testTag("home_tile_${tile.key}").padding(6.dp).fillMaxWidth()
                 .alpha(if (tile.hidden || !tile.enabled) .5f else 1f)
-                .background(if (tile.selected && !focused) TvControlColors.Selected else TvControlColors.surface(focused, hovered), shape)
+                .background(surface, shape)
                 .border(if (focused) 2.dp else 1.dp, TvControlColors.border(focused, hovered), shape)
                 .clickable(interactionSource = interaction, indication = null, role = Role.Button) { click(tile) }
                 // Reported as disabled while waiting for storage, but still focusable (see click).

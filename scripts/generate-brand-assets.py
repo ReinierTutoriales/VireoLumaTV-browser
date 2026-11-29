@@ -15,28 +15,37 @@ def generate():
     master = ET.parse(ROOT / 'assets/brand/logo.svg').getroot()
     ns = {'s': 'http://www.w3.org/2000/svg'}
     background = master.find('s:rect', ns).attrib['fill']
-    paths = {p.attrib['id']: p.attrib['d'] for p in master.findall('s:path', ns)}
-    foreground = master.find('s:path', ns).attrib['fill']
-    assert set(paths) == {'bird', 'letters'}
-    assert all(p.attrib['fill'] == foreground for p in master.findall('s:path', ns))
+    path_nodes = {p.attrib['id']: p for p in master.findall('s:path', ns)}
+    paths = {k: v.attrib['d'] for k, v in path_nodes.items()}
+    foreground = path_nodes['bird'].attrib['fill']
+    accent = path_nodes['bird_accent'].attrib['fill'] if 'bird_accent' in path_nodes else foreground
+    assert {'bird', 'letters'}.issubset(paths)
+    assert path_nodes['letters'].attrib['fill'] == foreground
 
     def points(data):
         values = list(map(float, re.findall(r'-?\d+(?:\.\d+)?', data)))
         return list(zip(values[::2], values[1::2]))
 
-    def fit(data, x, y, width, height, circle=None):
-        pts = points(data)
-        left, right = min(p[0] for p in pts), max(p[0] for p in pts)
-        top, bottom = min(p[1] for p in pts), max(p[1] for p in pts)
+    def fit_layers(layers, x, y, width, height, circle=None):
+        all_pts = [pt for data, _ in layers for pt in points(data)]
+        left, right = min(p[0] for p in all_pts), max(p[0] for p in all_pts)
+        top, bottom = min(p[1] for p in all_pts), max(p[1] for p in all_pts)
         cx, cy = (left + right) / 2, (top + bottom) / 2
         scale = min(width / (right - left), height / (bottom - top))
         if circle is not None:
-            scale = min(scale, circle / max(math.hypot(px - cx, py - cy) for px, py in pts))
+            scale = min(scale, circle / max(math.hypot(px - cx, py - cy) for px, py in all_pts))
+        body = ''.join(
+            f'        <path android:fillColor="{color}" android:pathData="{data}"/>\n'
+            for data, color in layers
+        )
         return (f'    <group android:scaleX="{scale:.8f}" android:scaleY="{scale:.8f}" '
                 f'android:translateX="{x + width / 2 - cx * scale:.8f}" '
                 f'android:translateY="{y + height / 2 - cy * scale:.8f}">\n'
-                f'        <path android:fillColor="@color/brand_foreground" android:pathData="{data}"/>\n'
+                + body +
                 '    </group>\n')
+
+    def fit(data, x, y, width, height, circle=None):
+        return fit_layers([(data, '@color/brand_foreground')], x, y, width, height, circle=circle)
 
     def vector(width, height, content, opaque=False):
         backdrop = (f'    <path android:fillColor="@color/brand_background" '
@@ -46,17 +55,23 @@ def generate():
                 f'android:viewportWidth="{width}" android:viewportHeight="{height}">\n'
                 + backdrop + content + '</vector>\n')
 
-    lockup = paths['bird'] + ' ' + paths['letters']
-    logo = vector(80, 80, fit(lockup, 8, 8, 64, 64), True)
-    banner = fit(paths['bird'], 16, 15, 58, 60) + fit(paths['letters'], 82, 29, 64, 32)
-    adaptive_banner = fit(paths['bird'], 56, 37.5, 58, 60) + fit(paths['letters'], 122, 51.5, 64, 32)
+    bird_layers = [(paths['bird'], '@color/brand_foreground')]
+    if 'bird_accent' in paths:
+        bird_layers.append((paths['bird_accent'], '@color/brand_accent'))
+    lockup_layers = bird_layers + [(paths['letters'], '@color/brand_foreground')]
+    lockup = ' '.join(data for data, _ in lockup_layers)
+
+    logo = vector(80, 80, fit_layers(lockup_layers, 8, 8, 64, 64), True)
+    banner = fit_layers(bird_layers, 16, 15, 58, 60) + fit(paths['letters'], 82, 29, 64, 32)
+    adaptive_banner = fit_layers(bird_layers, 56, 37.5, 58, 60) + fit(paths['letters'], 122, 51.5, 64, 32)
     result = {
         'values/brand.xml': ('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
                              f'    <color name="brand_background">{background}</color>\n'
-                             f'    <color name="brand_foreground">{foreground}</color>\n</resources>\n'),
+                             f'    <color name="brand_foreground">{foreground}</color>\n'
+                             f'    <color name="brand_accent">{accent}</color>\n</resources>\n'),
         'drawable/brand_logo.xml': logo,
-        'drawable/brand_symbol.xml': vector(24, 24, fit(paths['bird'], 2, 2, 20, 20)),
-        'drawable/brand_icon_foreground.xml': vector(108, 108, fit(lockup, 21, 21, 66, 66, circle=32)),
+        'drawable/brand_symbol.xml': vector(24, 24, fit_layers(bird_layers, 2, 2, 20, 20)),
+        'drawable/brand_icon_foreground.xml': vector(108, 108, fit_layers(lockup_layers, 21, 21, 66, 66, circle=32)),
         'drawable/brand_banner_foreground.xml': vector(240, 135, adaptive_banner),
         'mipmap-anydpi/ic_launcher.xml': logo,
         'mipmap-anydpi/tv_banner.xml': vector(160, 90, banner, True),
@@ -73,7 +88,10 @@ def generate():
     width = math.ceil(max(x for x, _ in pts)) + 24 - left
     height = math.ceil(max(y for _, y in pts)) + 24 - top
     for theme, color in [('light', background), ('dark', foreground)]:
-        outlines = ''.join(f'<path fill="{color}" d="{data}"/>\n' for data in paths.values())
+        outlines = ''.join(
+            f'<path fill="{accent if key == "bird_accent" else color}" d="{data}"/>\n'
+            for key, data in paths.items()
+        )
         outputs[ROOT / f'assets/brand/logo-readme-{theme}.svg'] = (
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{left} {top} {width} {height}">\n'
             '<title>VireoLumaTV — logotipo con las iniciales VLTV</title>\n'
