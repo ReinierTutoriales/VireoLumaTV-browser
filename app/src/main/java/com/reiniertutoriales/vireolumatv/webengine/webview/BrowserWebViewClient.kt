@@ -55,12 +55,13 @@ internal class BrowserWebViewClient(private val view: BrowserWebView) : WebViewC
             engine.networkFailure.requested()
         }
         val page = this.view.currentOriginalUrl
-        if (BridgePagePolicy.isPackagedHomePage(page)) {
-            StartPageAssets.shouldInterceptRequest(request)?.let { return it }
-            val address = request.url.toString()
-            if (safeHomeAssetPath(address) != null) {
-                // Packaged Home resources are not ad requests. Never pass missing assets to ad rules.
-                return homePageAsset(address) ?: super.shouldInterceptRequest(view, request)
+        val fromHome = BridgePagePolicy.isPackagedHomePage(page)
+        if (fromHome) StartPageAssets.shouldInterceptRequest(request)?.let { return it }
+        // A history request can reach interception before onPageStarted updates the current page.
+        if (fromHome || request.isForMainFrame) {
+            val homeAsset = safeHomeAssetPath(request.url.toString())
+            if (homeAsset != null && (fromHome || homeAsset == HomePage.FILE)) {
+                return homePageAsset(homeAsset) ?: super.shouldInterceptRequest(view, request)
             }
         }
         if (page == null || window?.blocksAds != true) return super.shouldInterceptRequest(view, request)
@@ -72,8 +73,7 @@ internal class BrowserWebViewClient(private val view: BrowserWebView) : WebViewC
     }
 
     /** The packaged home page is served from assets/pages/home under its own https address. */
-    private fun homePageAsset(address: String): WebResourceResponse? {
-        val relative = safeHomeAssetPath(address) ?: return null
+    private fun homePageAsset(relative: String): WebResourceResponse? {
         if (relative == HomeFavorites.PATH) return HomeFavorites.response()
         val path = "pages/home/$relative"
         if (relative == HomePage.FILE) return HomePage.response(AppLanguages.localized(resourceContext), path)
