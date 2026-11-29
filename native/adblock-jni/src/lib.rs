@@ -49,37 +49,38 @@ struct Blocker {
     pages: Mutex<VecDeque<(String, Arc<PageHiding>)>>,
 }
 
-/// Redirect rules in the main engine with explicit `:priority` (plus `0` if any `< 0` exists).
+/// Redirect rules in the main engine with `$important` or explicit `:priority` (plus `(false, 0)` if any `< 0`).
 struct MainPriorities {
-    levels: Vec<(i32, Engine)>,
+    levels: Vec<(bool, i32, Engine)>,
     source: String,
 }
 
 impl MainPriorities {
     fn build(source: String, resources: &[Resource]) -> Self {
-        let mut has_explicit = false;
+        let mut has_ranked = false;
         let mut has_negative = false;
         let mut rules = Vec::new();
         for line in source.lines() {
             let Some(rest) = line.get(1..) else { continue };
             let trusted = line.starts_with('T');
+            let imp = scoped::redirect_important(rest);
             let prio = scoped::redirect_priority(rest);
-            if prio != 0 {
-                has_explicit = true;
-                if prio < 0 {
+            if imp || prio != 0 {
+                has_ranked = true;
+                if !imp && prio < 0 {
                     has_negative = true;
                 }
             }
-            rules.push((prio, trusted, rest));
+            rules.push((imp, prio, trusted, rest));
         }
-        if !has_explicit {
+        if !has_ranked {
             return MainPriorities { levels: Vec::new(), source: String::new() };
         }
-        let mut by_level: HashMap<i32, [String; 2]> = HashMap::new();
+        let mut by_level: HashMap<(bool, i32), [String; 2]> = HashMap::new();
         let mut kept_source = String::new();
-        for (prio, trusted, rest) in rules {
-            if prio != 0 || has_negative {
-                let pair = by_level.entry(prio).or_default();
+        for (imp, prio, trusted, rest) in rules {
+            if imp || prio != 0 || has_negative {
+                let pair = by_level.entry((imp, prio)).or_default();
                 let slot = if trusted { &mut pair[1] } else { &mut pair[0] };
                 slot.push_str(rest);
                 slot.push('\n');
@@ -89,25 +90,25 @@ impl MainPriorities {
             }
         }
         let mut levels = Vec::with_capacity(by_level.len());
-        for (prio, [plain, trusted]) in by_level {
+        for ((imp, prio), [plain, trusted]) in by_level {
             let mut set = FilterSet::new(false);
             set.add_filter_list(trusted, options(true));
             set.add_filter_list(plain, options(false));
             let mut eng = Engine::new_with_filter_set(set);
             eng.use_resources(resources.to_vec());
-            levels.push((prio, eng));
+            levels.push((imp, prio, eng));
         }
-        levels.sort_by_key(|a| std::cmp::Reverse(a.0));
+        levels.sort_by_key(|a| std::cmp::Reverse((a.0, a.1)));
         MainPriorities { levels, source: kept_source }
     }
 
-    fn priority_of(&self, request: &Request) -> i32 {
-        for (prio, eng) in &self.levels {
-            if eng.check_network_request(request).redirect.is_some() {
-                return *prio;
+    fn best_redirect(&self, request: &Request) -> Option<(bool, i32, String)> {
+        for (imp, prio, eng) in &self.levels {
+            if let Some(body) = eng.check_network_request(request).redirect {
+                return Some((*imp, *prio, body));
             }
         }
-        0
+        None
     }
 }
 
@@ -195,25 +196,23 @@ impl Blocker {
 
     /// Main blocks win; exceptions lift scoped rules unless a matching rule is important.
     /// A `$redirect-rule=` in either engine supplies a replacement when the other blocks,
-    /// and competing redirects are resolved by numeric `:priority` (falling back to `$important`).
+    /// and competing redirects are resolved by `$important` first and numeric `:priority` second.
     fn check(&self, request: &Request, source: &str) -> BlockerResult {
         let mut result = self.engine.check_network_request(request);
-        let Some((scoped, scoped_prio)) = self.scoped.as_ref().and_then(|s| s.check(request, hostname(source))) else {
+        let Some((scoped, scoped_imp, scoped_prio)) = self.scoped.as_ref().and_then(|s| s.check(request, hostname(source))) else {
             return result;
         };
+        let main_redirect = result.redirect.as_ref().map(|body| {
+            self.main_priorities.best_redirect(request).unwrap_or_else(|| (false, 0, body.clone()))
+        });
         if result.should_block() {
             if let Some(scoped_redirect) = scoped.redirect {
-                let take_scoped = match result.redirect {
-                    None => true,
-                    Some(_) => {
-                        let main_prio = self.main_priorities.priority_of(request);
-                        scoped_prio > main_prio
-                            || (scoped_prio == main_prio && scoped.important && !result.important)
+                result.redirect = Some(match main_redirect {
+                    None => scoped_redirect,
+                    Some((main_imp, main_prio, main_body)) => {
+                        if (scoped_imp, scoped_prio) > (main_imp, main_prio) { scoped_redirect } else { main_body }
                     }
-                };
-                if take_scoped {
-                    result.redirect = Some(scoped_redirect);
-                }
+                });
             }
             return result;
         }
@@ -227,14 +226,13 @@ impl Blocker {
             return result;
         }
         let mut out = scoped;
-        if let Some(main_redirect) = result.redirect {
-            let take_main = match out.redirect {
-                None => true,
-                Some(_) => self.main_priorities.priority_of(request) > scoped_prio,
-            };
-            if take_main {
-                out.redirect = Some(main_redirect);
-            }
+        if let Some((main_imp, main_prio, main_body)) = main_redirect {
+            out.redirect = Some(match out.redirect {
+                None => main_body,
+                Some(scoped_body) => {
+                    if (main_imp, main_prio) > (scoped_imp, scoped_prio) { main_body } else { scoped_body }
+                }
+            });
         }
         out
     }
@@ -820,6 +818,32 @@ mod tests {
             assert!(win_scoped.starts_with("data:text/plain;base64,"), "expected :15 empty, got {win_scoped:?}");
             let win_bucket = verdict(&engine, "https://both.test/a.js", "https://other.test/", "script", "GET");
             assert!(win_bucket.starts_with("data:application/javascript;base64,"), "expected :25 noopjs, got {win_bucket:?}");
+        }
+    }
+
+    #[test]
+    fn redirect_important_beats_higher_numeric_priority() {
+        let resources = r#"[
+            {"name":"noopjs","aliases":[],"kind":{"mime":"application/javascript"},"content":"KGZ1bmN0aW9uKCl7fSkoKQ=="},
+            {"name":"empty","aliases":[],"kind":{"mime":"text/plain"},"content":""}
+        ]"#;
+        let compile = |rules: &str| {
+            let mut builder = Builder::new(parse_resources(resources));
+            builder.add(rules.to_owned(), false);
+            builder.finish()
+        };
+        // $important (even with default 0 or :5) beats non-$important :50 across either engine.
+        let rules = "||imp-main.test/a.js$script,important,redirect=noopjs\n\
+             *$script,to=imp-main.test,domain=site.test,redirect-rule=empty:50\n\
+             ||imp-scoped.test/a.js$script,redirect=noopjs:50\n\
+             *$script,to=imp-scoped.test,domain=site.test,important,redirect-rule=empty:5";
+        let blocker = compile(rules);
+        let restored = Blocker::deserialize(&blocker.serialize(), resources).unwrap();
+        for engine in [&blocker, &restored] {
+            let m = verdict(engine, "https://imp-main.test/a.js", "https://site.test/", "script", "GET");
+            assert!(m.starts_with("data:application/javascript;base64,"), "expected main $important noopjs over :50, got {m:?}");
+            let s = verdict(engine, "https://imp-scoped.test/a.js", "https://site.test/", "script", "GET");
+            assert!(s.starts_with("data:text/plain;base64,"), "expected scoped $important:5 empty over :50, got {s:?}");
         }
     }
 }

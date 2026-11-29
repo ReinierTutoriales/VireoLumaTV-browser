@@ -120,8 +120,8 @@ pub struct Scoped {
     /// they only run when [others_any], all their rules in one engine, matches the request.
     others: Vec<usize>,
     others_any: Option<Engine>,
-    /// Redirect rules with explicit `:priority` (plus `0` if any `< 0` exists), sorted descending.
-    redirect_priorities: Vec<(i32, Hosts, Engine)>,
+    /// Redirect rules with `$important` or explicit `:priority` (plus `(false, 0)` if any `< 0`), sorted by `(important DESC, priority DESC)`.
+    redirect_priorities: Vec<(bool, i32, Hosts, Engine)>,
     /// The original rules, one per line, prefixed with `T` (trusted list) or `U`: rebuilt on load.
     source: String,
 }
@@ -142,6 +142,12 @@ pub(crate) fn redirect_priority(line: &str) -> i32 {
         }
     }
     0
+}
+
+/// Whether a network rule carries the `$important` option.
+pub(crate) fn redirect_important(line: &str) -> bool {
+    let Some(dollar) = line.rfind('$') else { return false };
+    line[dollar + 1..].split(',').any(|opt| opt == "important")
 }
 
 /// Network rule text without its hostname options, plus those options; None when the line is
@@ -283,36 +289,37 @@ impl Scoped {
             engine.use_resource_storage(Shared(storage.clone()));
             engine
         };
-        let mut has_explicit_priority = false;
+        let mut has_ranked = false;
         let mut has_negative_priority = false;
-        let mut redirect_rules: Vec<(i32, bool, Hosts, String)> = Vec::new();
+        let mut redirect_rules: Vec<(bool, i32, bool, Hosts, String)> = Vec::new();
         for line in source.lines() {
             let Some(rest) = line.get(1..) else { continue };
             let trusted = line.starts_with('T');
             let Some((stripped, hosts, _)) = split(rest) else { continue };
             if stripped.contains("redirect") {
+                let imp = redirect_important(&stripped);
                 let prio = redirect_priority(&stripped);
-                if prio != 0 {
-                    has_explicit_priority = true;
-                    if prio < 0 {
+                if imp || prio != 0 {
+                    has_ranked = true;
+                    if !imp && prio < 0 {
                         has_negative_priority = true;
                     }
                 }
-                redirect_rules.push((prio, trusted, hosts, stripped));
+                redirect_rules.push((imp, prio, trusted, hosts, stripped));
             }
         }
         let mut redirect_priorities = Vec::new();
-        if has_explicit_priority {
-            let mut by_level: HashMap<(i32, Hosts), [String; 2]> = HashMap::new();
-            for (prio, trusted, hosts, stripped) in redirect_rules {
-                if prio != 0 || has_negative_priority {
-                    push(by_level.entry((prio, hosts)).or_default(), trusted, &stripped);
+        if has_ranked {
+            let mut by_level: HashMap<(bool, i32, Hosts), [String; 2]> = HashMap::new();
+            for (imp, prio, trusted, hosts, stripped) in redirect_rules {
+                if imp || prio != 0 || has_negative_priority {
+                    push(by_level.entry((imp, prio, hosts)).or_default(), trusted, &stripped);
                 }
             }
-            for ((prio, hosts), texts) in by_level {
-                redirect_priorities.push((prio, hosts, engine(texts)));
+            for ((imp, prio, hosts), texts) in by_level {
+                redirect_priorities.push((imp, prio, hosts, engine(texts)));
             }
-            redirect_priorities.sort_by_key(|a| std::cmp::Reverse(a.0));
+            redirect_priorities.sort_by_key(|a| std::cmp::Reverse((a.0, a.1)));
         }
         let others_any = (!others_text.iter().all(String::is_empty)).then(|| engine(gate(&[others_text])));
         let mut scoped = Scoped {
@@ -352,12 +359,12 @@ impl Scoped {
         &self.source
     }
 
-    fn highest_priority_redirect(&self, request: &Request) -> Option<(i32, String)> {
+    fn highest_priority_redirect(&self, request: &Request) -> Option<(bool, i32, String)> {
         let host = request.hostname.as_str();
-        for (prio, hosts, engine) in &self.redirect_priorities {
+        for (imp, prio, hosts, engine) in &self.redirect_priorities {
             if hosts.allows(host) {
                 if let Some(body) = engine.check_network_request(request).redirect {
-                    return Some((*prio, body));
+                    return Some((*imp, *prio, body));
                 }
             }
         }
@@ -366,9 +373,9 @@ impl Scoped {
 
     /// The answer of a rule matching [request] (made by a page on [page_host]) whose hostname
     /// option allows the request; an `$important` one when any matches, paired with the winning
-    /// redirect's numeric `:priority` (0 when none). Includes `$redirect-rule` matches
-    /// (`redirect.is_some()` without `should_block()`) so the caller can pair them with a block.
-    pub fn check(&self, request: &Request, page_host: &str) -> Option<(adblock::blocker::BlockerResult, i32)> {
+    /// redirect's `($important, :priority)` (`(false, 0)` when none). Includes `$redirect-rule`
+    /// matches (`redirect.is_some()` without `should_block()`) so the caller can pair them with a block.
+    pub fn check(&self, request: &Request, page_host: &str) -> Option<(adblock::blocker::BlockerResult, bool, i32)> {
         let host = request.hostname.as_str();
         let mut first: Option<adblock::blocker::BlockerResult> = None;
         let mut important: Option<adblock::blocker::BlockerResult> = None;
@@ -422,26 +429,26 @@ impl Scoped {
             if block.redirect.is_none() {
                 block.redirect = redirect_only.and_then(|r| r.redirect);
             }
-            let prio = if block.redirect.is_some() {
-                if let Some((p, body)) = self.highest_priority_redirect(request) {
+            let (imp, prio) = if block.redirect.is_some() {
+                if let Some((imp, p, body)) = self.highest_priority_redirect(request) {
                     block.redirect = Some(body);
-                    p
+                    (imp, p)
                 } else {
-                    0
+                    (false, 0)
                 }
             } else {
-                0
+                (false, 0)
             };
-            return Some((chosen.unwrap(), prio));
+            return Some((chosen.unwrap(), imp, prio));
         }
         redirect_only.map(|mut r| {
-            let prio = if let Some((p, body)) = self.highest_priority_redirect(request) {
+            let (imp, prio) = if let Some((imp, p, body)) = self.highest_priority_redirect(request) {
                 r.redirect = Some(body);
-                p
+                (imp, p)
             } else {
-                0
+                (false, 0)
             };
-            (r, prio)
+            (r, imp, prio)
         })
     }
 }
@@ -504,7 +511,7 @@ mod tests {
                 partition(rules.to_owned(), trusted, &mut source);
                 let scoped = Scoped::build(source, |_| ParseOptions::default(), Vec::new()).unwrap();
                 let request = Request::new("https://cdn.example.com/badfilter/a.js", "https://badfilter.test/", "script", "GET").unwrap();
-                assert!(scoped.check(&request, "badfilter.test").is_some_and(|(result, _)| result.should_block()), "trusted={trusted}: {rules}");
+                assert!(scoped.check(&request, "badfilter.test").is_some_and(|(result, _, _)| result.should_block()), "trusted={trusted}: {rules}");
             }
         }
     }
@@ -518,7 +525,7 @@ mod tests {
         assert!(scoped.by_host.exact["com"].any.is_some());
         let blocks = |url: &str| {
             let request = Request::new(url, "https://site.test/", "script", "GET").unwrap();
-            scoped.check(&request, "site.test").is_some_and(|(result, _)| result.should_block())
+            scoped.check(&request, "site.test").is_some_and(|(result, _, _)| result.should_block())
         };
         assert!(blocks("https://cdn.example.com/ads/a.js"));
         assert!(blocks("https://cdn.other.com/ads/a.js"));
