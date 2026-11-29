@@ -104,7 +104,13 @@ class AdblockUpdateTest {
         }
     }
 
-    @Test fun incompatibleV6NativeCacheRebuildsFromSavedTextWithoutNetwork() {
+    @Test fun incompatibleV6NativeCacheRebuildsFromSavedTextWithoutNetwork() =
+        incompatibleCacheRebuildsFromSavedTextWithoutNetwork(useViro1 = false)
+
+    @Test fun incompatibleViro1CacheRebuildsFromSavedTextWithoutNetwork() =
+        incompatibleCacheRebuildsFromSavedTextWithoutNetwork(useViro1 = true)
+
+    private fun incompatibleCacheRebuildsFromSavedTextWithoutNetwork(useViro1: Boolean) {
         assertTrue("The real native engine must be loaded", RustAdblock.isAvailable)
         val native = RustAdBlockEngine { AdblockResources.json(VireoLumaTVApp.instance) }
         var compiles = 0
@@ -132,10 +138,25 @@ class AdblockUpdateTest {
         model.config.blockListUrl.value = source
         model.config.blockListUpdatedAt = System.currentTimeMillis()
         model.config.blockListRetryAt = 0
-        cache.writeBytes(requireNotNull(javaClass.getResourceAsStream("/adblock/0.13.3.dat")).use { it.readBytes() })
-        savedText.writeText("||old-cache.test^")
         try {
-            assertEquals("Fixture was serialized by adblock 0.13.3", 6, cache.readBytes()[4].toInt())
+            if (useViro1) {
+                val oldBlocker = requireNotNull(native.compile(listOf("||obsolete.test^")))
+                try {
+                    assertTrue(oldBlocker.serialize(cache))
+                } finally {
+                    oldBlocker.release()
+                }
+                val current = cache.readBytes()
+                val header = java.nio.ByteBuffer.wrap(current).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                val mainEnd = 5 + Long.SIZE_BYTES + header.getLong(5).toInt()
+                val scopedStart = mainEnd + Long.SIZE_BYTES + header.getLong(mainEnd).toInt()
+                cache.writeBytes("VIRO1".toByteArray(Charsets.US_ASCII) +
+                    current.copyOfRange(5, mainEnd) + current.copyOfRange(scopedStart, current.size))
+            } else {
+                cache.writeBytes(requireNotNull(javaClass.getResourceAsStream("/adblock/0.13.3.dat")).use { it.readBytes() })
+                assertEquals("Fixture was serialized by adblock 0.13.3", 6, cache.readBytes()[4].toInt())
+            }
+            savedText.writeText("||old-cache.test^")
             assertNull("The new engine must reject the old format", native.deserialize(cache))
             finish(model.loadBlockList(false))
             assertEquals(0, requests.get())
@@ -144,9 +165,9 @@ class AdblockUpdateTest {
             assertFalse(model.listLoading.value)
             assertEquals(AdBlocker.UpdateResult.CACHED, model.updateResult.value)
             assertEquals("||old-cache.test^", savedText.readText())
-            // Current format: the bridge's "VIRO1" container (u64 length) around an adblock 0.13 v9 engine.
+            // The VIRO2 container retains the engine payload at the same offset as VIRO1.
             val written = cache.readBytes()
-            assertEquals("The replacement cache uses the current container", "VIRO1", String(written, 0, 5, Charsets.US_ASCII))
+            assertEquals("The replacement cache uses the current container", "VIRO2", String(written, 0, 5, Charsets.US_ASCII))
             assertEquals("The replacement cache uses the current engine format", 9, written[5 + 8 + 4].toInt())
             val restored = requireNotNull(native.deserialize(cache))
             try {

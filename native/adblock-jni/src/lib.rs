@@ -78,12 +78,13 @@ impl MainPriorities {
         }
         let mut by_level: HashMap<(bool, i32), [String; 2]> = HashMap::new();
         let mut kept_source = String::new();
+        let mut exceptions = [String::new(), String::new()];
         for (imp, prio, trusted, rest) in rules {
-            if imp || prio != 0 || has_negative {
-                let pair = by_level.entry((imp, prio)).or_default();
-                let slot = if trusted { &mut pair[1] } else { &mut pair[0] };
-                slot.push_str(rest);
-                slot.push('\n');
+            let is_exception = rest.starts_with("@@");
+            if is_exception || imp || prio != 0 || has_negative {
+                let pair = if is_exception { &mut exceptions } else { by_level.entry((imp, prio)).or_default() };
+                pair[usize::from(trusted)].push_str(rest);
+                pair[usize::from(trusted)].push('\n');
                 kept_source.push(if trusted { 'T' } else { 'U' });
                 kept_source.push_str(rest);
                 kept_source.push('\n');
@@ -94,6 +95,9 @@ impl MainPriorities {
             let mut set = FilterSet::new(false);
             set.add_filter_list(trusted, options(true));
             set.add_filter_list(plain, options(false));
+            // Each level must see the same redirect exceptions as the full engine.
+            set.add_filter_list(exceptions[1].clone(), options(true));
+            set.add_filter_list(exceptions[0].clone(), options(false));
             let mut eng = Engine::new_with_filter_set(set);
             eng.use_resources(resources.to_vec());
             levels.push((imp, prio, eng));
@@ -269,7 +273,7 @@ impl Builder {
         let list = scoped::partition(list, trusted, &mut self.scoped);
         for line in list.lines() {
             let trimmed = line.trim();
-            if trimmed.contains("redirect") && !trimmed.starts_with('!') && !trimmed.starts_with('[') && !trimmed.starts_with("@@") {
+            if trimmed.contains("redirect") && !trimmed.starts_with('!') && !trimmed.starts_with('[') {
                 self.main_redirects.push(if trusted { 'T' } else { 'U' });
                 self.main_redirects.push_str(trimmed);
                 self.main_redirects.push('\n');
@@ -818,6 +822,31 @@ mod tests {
             assert!(win_scoped.starts_with("data:text/plain;base64,"), "expected :15 empty, got {win_scoped:?}");
             let win_bucket = verdict(&engine, "https://both.test/a.js", "https://other.test/", "script", "GET");
             assert!(win_bucket.starts_with("data:application/javascript;base64,"), "expected :25 noopjs, got {win_bucket:?}");
+        }
+    }
+
+    #[test]
+    fn redirect_exception_survives_priority_ranking_and_cache_restore() {
+        let resources = r#"[
+            {"name":"noopjs","aliases":[],"kind":{"mime":"application/javascript"},"content":"KGZ1bmN0aW9uKCl7fSkoKQ=="},
+            {"name":"empty","aliases":[],"kind":{"mime":"text/plain"},"content":""}
+        ]"#;
+        let rules = concat!(
+            "||ranked.test/a.js$script,important\n",
+            "||ranked.test/a.js$script,redirect-rule=noopjs:50\n",
+            "||ranked.test/a.js$script,redirect-rule=noopjs:5\n",
+            "@@||ranked.test/a.js$script,domain=except.test,redirect-rule=noopjs:50\n",
+            "*$script,to=ranked.test,domain=except.test|other.test,redirect-rule=empty:10",
+        );
+        let mut builder = Builder::new(parse_resources(resources));
+        builder.add(rules.to_owned(), false);
+        let blocker = builder.finish();
+        let restored = Blocker::deserialize(&blocker.serialize(), resources).unwrap();
+        for engine in [&blocker, &restored] {
+            let without_exception = verdict(engine, "https://ranked.test/a.js", "https://other.test/", "script", "GET");
+            assert!(without_exception.starts_with("data:application/javascript;base64,"), "{without_exception:?}");
+            let with_exception = verdict(engine, "https://ranked.test/a.js", "https://except.test/", "script", "GET");
+            assert!(with_exception.starts_with("data:text/plain;base64,"), "{with_exception:?}");
         }
     }
 
