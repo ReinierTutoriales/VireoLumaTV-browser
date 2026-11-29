@@ -189,12 +189,12 @@ class CommandBarFocusTest {
     @Test fun builtInHomeAliasAndWebAssetAddressHideTheInternalUrl() {
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         val expectedTitle = context.getString(R.string.home_title)
+        val host = openCapsuleWithHistory()
         for (homeAddress in listOf(
             com.reiniertutoriales.vireolumatv.Config.HOME_URL_ALIAS,
             "https://vireolumatv.invalid/appcontent/home/index.html",
         )) {
             val tab = BrowserTab(url = homeAddress)
-            val host = openCapsuleWithHistory(listOf(tab))
             compose.runOnIdle { host.showAddress(tab) }
             compose.onNodeWithTag("home_search").assertTextContains(expectedTitle)
         }
