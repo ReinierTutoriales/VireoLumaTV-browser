@@ -2,7 +2,7 @@
 
 **VireoLumaTV is the official application and project name. VLTV is only its initials, used in the logo; it is not a separate brand or a replacement name.** Use VireoLumaTV in application labels, project descriptions and release titles. Keep VLTV unchanged when referring to the lettering in the logo.
 
-The approved identity uses the bird and its VLTV initials in luminous ice blue (`#DCEBFF`) on midnight obsidian (`#0B111A`). Wing and eye are negative space. The previous bird artwork is retired.
+The approved identity uses the bird and its VLTV initials in luminous ice white (`#E6F2FF`) with a Luma cyan (`#38BDF8`) wing accent on obsidian (`#080E18`). Eye and wing channel are negative space. The previous bird artwork is retired.
 
 - `approved-source.png`: unchanged approved reference, retained outside the APK.
 - `logo.svg`: production master with outlined lettering, flat sRGB colors and no embedded font or bitmap. The approved contours were traced and cleaned for scalable rendering.
