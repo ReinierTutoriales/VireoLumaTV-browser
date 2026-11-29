@@ -136,6 +136,7 @@ internal class NativeHome(private val browser: MainActivity, private val host: F
         documentReady(shown)
     }
     private var shortcuts = HomeShortcuts()
+    private var refreshedFavicon by mutableStateOf<String?>(null)
     private var favorites: List<Tile> = emptyList()
     private var searchFocus = FocusRequester()
     private var submitFocus = FocusRequester()
@@ -339,7 +340,10 @@ internal class NativeHome(private val browser: MainActivity, private val host: F
             "add" -> if (shortcuts.urls.size >= HomeShortcuts.MAX) notice(browser.getString(R.string.home_limit, HomeShortcuts.MAX)) else edit(null)
             "edit" -> { editing = !editing; render() }
             "youtube" -> if (!editing) open(HomeShortcuts.YOUTUBE) else if (shortcuts.youtubeHidden) toggleYoutube() else actions(tile)
-            else -> if (!editing) tile.url?.let(::open) else actions(tile)
+            else -> if (!editing) tile.url?.let { url ->
+                fetchFavicon(url)
+                open(url)
+            } else actions(tile)
         }
     }
 
@@ -425,16 +429,30 @@ internal class NativeHome(private val browser: MainActivity, private val host: F
                 val url = HomeShortcuts.address(text) ?: return@setPositiveButton
                 if (old == null && HomeShortcuts.isYoutube(url)) {
                     storage("localStorage.removeItem(${JSONObject.quote(HomeShortcuts.HIDDEN_KEY)});") { shortcuts = it; render() }
-                } else save(if (old == null) shortcuts.urls + url else shortcuts.urls.map { if (it == old) url else it })
+                } else save(
+                    if (old == null) shortcuts.urls + url else shortcuts.urls.map { if (it == old) url else it },
+                    faviconAddress = url,
+                )
             }
             .create()
             .apply { setFieldValue(0, old.orEmpty()) }
             .also { it.show() }
     }
 
-    private fun save(urls: List<String>) {
+    private fun save(urls: List<String>, faviconAddress: String? = null) {
         val value = JSONArray(urls).toString()
-        storage("localStorage.setItem(${JSONObject.quote(HomeShortcuts.KEY)},${JSONObject.quote(value)});") { shortcuts = it; render() }
+        storage("localStorage.setItem(${JSONObject.quote(HomeShortcuts.KEY)},${JSONObject.quote(value)});") {
+            shortcuts = it
+            render()
+            if (faviconAddress != null && faviconAddress in it.urls) fetchFavicon(faviconAddress)
+        }
+    }
+
+    private fun fetchFavicon(url: String) {
+        if (browser.config.privateBrowsing) return
+        browser.lifecycleScope.launch {
+            if (Favicons.get(url) != null) refreshedFavicon = url
+        }
     }
 
     /** No bridge is exposed to sites. Both execution and the callback are bound to this exact Home visit. */
@@ -619,7 +637,7 @@ internal class NativeHome(private val browser: MainActivity, private val host: F
         val initialIcon = remember(tile.url) { tile.url?.let { it.toUri().host }?.let(Favicons::cached) }
         var favicon by remember(tile.url) { mutableStateOf(initialIcon) }
         if (favicon == null && tile.url != null) {
-            LaunchedEffect(tile.url) { favicon = Favicons.stored(tile.url) }
+            LaunchedEffect(tile.url, refreshedFavicon == tile.url) { favicon = Favicons.stored(tile.url) }
         }
         Column(
             Modifier.testTag("home_tile_${tile.key}").padding(6.dp).fillMaxWidth()

@@ -48,6 +48,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.testTag
+import com.reiniertutoriales.vireolumatv.Config
 import com.reiniertutoriales.vireolumatv.R
 
 /**
@@ -80,6 +81,7 @@ fun TvAddressField(
     val metrics = LocalChromeMetrics.current
     val shape = RoundedCornerShape(10.dp)
     val hint = stringResource(R.string.address_hint)
+    val builtInHome = address == Config.HOME_PAGE_URL || address == Config.HOME_URL_ALIAS
     val certificateWarning = stringResource(R.string.cert_invalid)
     fun cancelEditing(restoreFocus: Boolean) {
         editing = false
@@ -180,7 +182,7 @@ fun TvAddressField(
                     if (warning) stateDescription = certificateWarning
                 }
                 .clickable(interactionSource = interaction, indication = null) {
-                    draft.setTextAndPlaceCursorAtEnd(address)
+                    draft.setTextAndPlaceCursorAtEnd(if (builtInHome) "" else address)
                     editing = true
                     onEditingChanged(true)
                 }
@@ -189,7 +191,7 @@ fun TvAddressField(
             contentAlignment = Alignment.CenterStart,
         ) {
             Text(
-                text = address.ifBlank { hint },
+                text = if (builtInHome) stringResource(R.string.home_title) else address.ifBlank { hint },
                 color = when {
                     address.isBlank() -> Color.Gray
                     // The page is the certificate warning for this address.

@@ -176,6 +176,15 @@ class CommandBarFocusTest {
         compose.onNode(isFocused()).assertDoesNotExist()
     }
 
+    @Config(qualifiers = "w960dp-h540dp-mdpi")
+    @Test fun builtInHomeShowsItsTitleInsteadOfItsWebViewAddress() {
+        val tab = BrowserTab(url = com.reiniertutoriales.vireolumatv.Config.HOME_PAGE_URL)
+        val host = openCapsuleWithHistory(listOf(tab))
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        compose.runOnIdle { host.showAddress(tab) }
+        compose.onNodeWithTag("home_search").assertTextContains(context.getString(R.string.home_title))
+    }
+
     @Test fun anAddressShowingTheCertificateWarningIsMarked() {
         var warning = true
         val engine = java.lang.reflect.Proxy.newProxyInstance(PageEngine::class.java.classLoader,

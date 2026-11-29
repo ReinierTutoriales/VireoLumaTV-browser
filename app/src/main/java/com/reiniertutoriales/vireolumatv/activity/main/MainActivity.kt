@@ -564,6 +564,9 @@ open class MainActivity : ComponentActivity() {
                 TabFavorites.Result.ALREADY_SAVED -> R.string.favorite_exists
                 TabFavorites.Result.NOT_A_WEB_PAGE -> R.string.favorite_not_web
             })
+            if (result != TabFavorites.Result.NOT_A_WEB_PAGE && url != null && !config.privateBrowsing) {
+                Favicons.get(url)
+            }
         }
     }
 
