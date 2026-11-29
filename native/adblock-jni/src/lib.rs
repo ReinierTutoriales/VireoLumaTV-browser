@@ -122,19 +122,32 @@ impl Blocker {
     }
 
     /// Main blocks win; exceptions lift scoped rules unless a matching rule is important.
+    /// A `$redirect-rule=` in either engine supplies a replacement when the other blocks.
     fn check(&self, request: &Request, source: &str) -> BlockerResult {
-        let result = self.engine.check_network_request(request);
+        let mut result = self.engine.check_network_request(request);
+        let Some(scoped) = self.scoped.as_ref().and_then(|s| s.check(request, hostname(source))) else {
+            return result;
+        };
         if result.should_block() {
+            if (result.redirect.is_none() || (scoped.important && !result.important)) && scoped.redirect.is_some() {
+                result.redirect = scoped.redirect;
+            }
             return result;
         }
-        let Some(scoped) = self.scoped.as_ref().and_then(|s| s.check(request, hostname(source))) else { return result };
+        if !scoped.should_block() {
+            return result;
+        }
         if !scoped.important
             && (result.exception.is_some()
                 || self.engine.check_network_request_subset(request, true, false).exception.is_some())
         {
             return result;
         }
-        scoped
+        let mut out = scoped;
+        if out.redirect.is_none() {
+            out.redirect = result.redirect;
+        }
+        out
     }
 }
 
@@ -621,5 +634,37 @@ mod tests {
         }
         assert_eq!(engine.pages.lock().unwrap().len(), PAGES);
         assert_eq!(hidden("https://site.test/"), vec!["#banner", ".ad"]);
+    }
+
+    #[test]
+    fn redirect_rule_combines_across_main_and_scoped_engines() {
+        let blocker = engine_for(
+            "||ads.test/a.js$script\n\
+             ||other.test/a.js$script\n\
+             ||imp.test/a.js$script,important\n\
+             @@||ads.test/allowed.js$script\n\
+             @@||imp.test/a.js$script\n\
+             *$script,to=ads.test|imp.test,domain=site.test,redirect-rule=noopjs\n\
+             ||scoped-block.test/a.js$script,to=scoped-block.test\n\
+             ||scoped-block.test/$script,domain=page.test,redirect-rule=noopjs",
+        );
+        let restored = Blocker::deserialize(&blocker.serialize(), NOOPJS).unwrap();
+        for engine in [&blocker, &restored] {
+            // Main blocks + scoped $redirect-rule= supplies replacement resource.
+            let redirect = verdict(engine, "https://ads.test/a.js", "https://site.test/", "script", "GET");
+            assert!(redirect.starts_with("data:application/javascript;base64,"), "expected redirect, got {redirect:?}");
+            // Main blocks without matching scoped $to= -> plain block, no redirect.
+            assert_eq!(verdict(engine, "https://other.test/a.js", "https://site.test/", "script", "GET"), VERDICT_BLOCK);
+            // Scoped $redirect-rule= alone never blocks an unblocked URL.
+            assert_eq!(verdict(engine, "https://ads.test/unblocked.js", "https://site.test/", "script", "GET"), "");
+            // Exception lifts non-important block + $redirect-rule=.
+            assert_eq!(verdict(engine, "https://ads.test/allowed.js", "https://site.test/", "script", "GET"), "");
+            // $important block overrides exception and still gets scoped $redirect-rule=.
+            let imp_redirect = verdict(engine, "https://imp.test/a.js", "https://site.test/", "script", "GET");
+            assert!(imp_redirect.starts_with("data:application/javascript;base64,"), "expected important redirect, got {imp_redirect:?}");
+            // Scoped blocks + main $redirect-rule= supplies replacement resource.
+            let scoped_redirect = verdict(engine, "https://scoped-block.test/a.js", "https://page.test/", "script", "GET");
+            assert!(scoped_redirect.starts_with("data:application/javascript;base64,"), "expected scoped redirect, got {scoped_redirect:?}");
+        }
     }
 }

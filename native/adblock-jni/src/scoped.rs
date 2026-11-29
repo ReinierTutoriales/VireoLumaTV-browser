@@ -302,28 +302,40 @@ impl Scoped {
     }
 
     /// The answer of a rule matching [request] (made by a page on [page_host]) whose hostname
-    /// option allows the request; an `$important` one when any matches.
+    /// option allows the request; an `$important` one when any matches. Includes `$redirect-rule`
+    /// matches (`redirect.is_some()` without `should_block()`) so the caller can pair them with a block.
     pub fn check(&self, request: &Request, page_host: &str) -> Option<adblock::blocker::BlockerResult> {
         let host = request.hostname.as_str();
         let mut first: Option<adblock::blocker::BlockerResult> = None;
-        let mut important = None;
+        let mut important: Option<adblock::blocker::BlockerResult> = None;
+        let mut redirect_only: Option<adblock::blocker::BlockerResult> = None;
         let mut consider = |result: adblock::blocker::BlockerResult| {
-            if important.is_some() || !result.should_block() {
+            if important.as_ref().is_some_and(|r| r.redirect.is_some()) {
                 return;
             }
-            // A normal match in one engine must not hide an important rule in another.
-            if result.important {
-                important = Some(result);
-            } else if first.is_none() {
-                first = Some(result);
+            if !result.should_block() && result.redirect.is_none() {
+                return;
+            }
+            if result.should_block() {
+                // A normal match in one engine must not hide an important rule in another.
+                if result.important {
+                    if important.is_none() {
+                        important = Some(result);
+                    }
+                } else if first.is_none() {
+                    first = Some(result);
+                }
+            } else if result.important || redirect_only.as_ref().is_none_or(|r| !r.important) {
+                redirect_only = Some(result);
             }
         };
+        let is_hit = |r: &adblock::blocker::BlockerResult| r.should_block() || r.redirect.is_some();
         self.direct.each(host, |engine| {
             if let Some(engine) = engine { consider(engine.check_network_request(request)) }
         });
         let mut candidates = Vec::new();
         let mut add = |group: &Group| {
-            if group.any.as_ref().is_none_or(|any| any.check_network_request(request).should_block()) {
+            if group.any.as_ref().is_none_or(|any| is_hit(&any.check_network_request(request))) {
                 candidates.extend_from_slice(&group.buckets);
             }
         };
@@ -331,7 +343,7 @@ impl Scoped {
         if !self.by_page.exact.is_empty() || !self.by_page.entity.is_empty() {
             self.by_page.each(&page_host.to_ascii_lowercase(), &mut add);
         }
-        if self.others_any.as_ref().is_some_and(|any| any.check_network_request(request).should_block()) {
+        if self.others_any.as_ref().is_some_and(|any| is_hit(&any.check_network_request(request))) {
             candidates.extend_from_slice(&self.others);
         }
         candidates.sort_unstable();
@@ -341,7 +353,14 @@ impl Scoped {
                 consider(bucket.engine.check_network_request(request));
             }
         }
-        important.or(first)
+        let mut chosen = important.or(first);
+        if let Some(ref mut block) = chosen {
+            if block.redirect.is_none() {
+                block.redirect = redirect_only.and_then(|r| r.redirect);
+            }
+            return chosen;
+        }
+        redirect_only
     }
 }
 
