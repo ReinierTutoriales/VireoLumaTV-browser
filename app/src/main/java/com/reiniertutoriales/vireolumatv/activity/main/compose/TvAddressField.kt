@@ -1,5 +1,6 @@
 package com.reiniertutoriales.vireolumatv.activity.main.compose
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.testTag
 import com.reiniertutoriales.vireolumatv.Config
 import com.reiniertutoriales.vireolumatv.R
+import com.reiniertutoriales.vireolumatv.webengine.webview.HomePage
+import com.reiniertutoriales.vireolumatv.webengine.webview.safeHomeAssetPath
 
 /**
  * Two explicit modes prevent D-pad focus from opening the IME: a real editable text field is only
@@ -81,7 +84,7 @@ fun TvAddressField(
     val metrics = LocalChromeMetrics.current
     val shape = RoundedCornerShape(10.dp)
     val hint = stringResource(R.string.address_hint)
-    val builtInHome = address == Config.HOME_PAGE_URL || address == Config.HOME_URL_ALIAS
+    val builtInHome = safeHomeAssetPath(address) == HomePage.FILE || address == Config.HOME_URL_ALIAS
     val certificateWarning = stringResource(R.string.cert_invalid)
     fun cancelEditing(restoreFocus: Boolean) {
         editing = false
@@ -170,12 +173,16 @@ fun TvAddressField(
         val interaction = remember { MutableInteractionSource() }
         val focused by interaction.collectIsFocusedAsState()
         val hovered by interaction.collectIsHoveredAsState()
+        val surface by animateColorAsState(
+            targetValue = TvControlColors.surface(focused, hovered),
+            label = "tv-address-surface",
+        )
         Box(
             modifier = modifier
                 .testTag("home_search")
                 .focusRequester(addressFocus)
                 .fillMaxWidth()
-                .background(TvControlColors.surface(focused, hovered), shape)
+                .background(surface, shape)
                 .border(if (focused) 2.dp else 1.dp, TvControlColors.border(focused, hovered), shape)
                 .semantics {
                     contentDescription = hint

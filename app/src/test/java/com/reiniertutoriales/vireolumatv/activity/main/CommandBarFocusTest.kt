@@ -185,6 +185,21 @@ class CommandBarFocusTest {
         compose.onNodeWithTag("home_search").assertTextContains(context.getString(R.string.home_title))
     }
 
+    @Config(qualifiers = "w960dp-h540dp-mdpi")
+    @Test fun builtInHomeAliasAndWebAssetAddressHideTheInternalUrl() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val expectedTitle = context.getString(R.string.home_title)
+        for (homeAddress in listOf(
+            com.reiniertutoriales.vireolumatv.Config.HOME_URL_ALIAS,
+            "https://vireolumatv.invalid/appcontent/home/index.html",
+        )) {
+            val tab = BrowserTab(url = homeAddress)
+            val host = openCapsuleWithHistory(listOf(tab))
+            compose.runOnIdle { host.showAddress(tab) }
+            compose.onNodeWithTag("home_search").assertTextContains(expectedTitle)
+        }
+    }
+
     @Test fun anAddressShowingTheCertificateWarningIsMarked() {
         var warning = true
         val engine = java.lang.reflect.Proxy.newProxyInstance(PageEngine::class.java.classLoader,

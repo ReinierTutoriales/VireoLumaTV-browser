@@ -8,6 +8,7 @@ import android.view.View
 import android.view.animation.AnimationUtils
 import android.webkit.WebView
 import android.widget.FrameLayout
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -591,11 +592,15 @@ internal class NativeHome(private val browser: MainActivity, private val host: F
         val interaction = remember { MutableInteractionSource() }
         val focused by interaction.collectIsFocusedAsState()
         val hovered by interaction.collectIsHoveredAsState()
+        val surface by animateColorAsState(
+            targetValue = TvControlColors.surface(focused, hovered),
+            label = "home-submit-surface",
+        )
         val shape = RoundedCornerShape(28.dp)
         val label = stringResource(R.string.home_search)
         Box(
             Modifier.testTag("home_submit").focusRequester(submitFocus).size(56.dp)
-                .background(TvControlColors.surface(focused, hovered), shape)
+                .background(surface, shape)
                 .border(if (focused) 2.dp else 1.dp, TvControlColors.border(focused, hovered), shape)
                 .semantics { contentDescription = label }
                 .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = ::submitSearch),
@@ -628,6 +633,10 @@ internal class NativeHome(private val browser: MainActivity, private val host: F
         val interaction = remember { MutableInteractionSource() }
         val focused by interaction.collectIsFocusedAsState()
         val hovered by interaction.collectIsHoveredAsState()
+        val surface by animateColorAsState(
+            targetValue = if (tile.selected && !focused) TvControlColors.Selected else TvControlColors.surface(focused, hovered),
+            label = "home-tile-surface",
+        )
         val shape = RoundedCornerShape(16.dp)
         val description = when {
             tile.hidden -> stringResource(R.string.home_youtube_removed)
@@ -642,7 +651,7 @@ internal class NativeHome(private val browser: MainActivity, private val host: F
         Column(
             Modifier.testTag("home_tile_${tile.key}").padding(6.dp).fillMaxWidth()
                 .alpha(if (tile.hidden || !tile.enabled) .5f else 1f)
-                .background(if (tile.selected && !focused) TvControlColors.Selected else TvControlColors.surface(focused, hovered), shape)
+                .background(surface, shape)
                 .border(if (focused) 2.dp else 1.dp, TvControlColors.border(focused, hovered), shape)
                 .clickable(interactionSource = interaction, indication = null, role = Role.Button) { click(tile) }
                 // Reported as disabled while waiting for storage, but still focusable (see click).

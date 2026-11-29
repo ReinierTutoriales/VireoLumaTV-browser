@@ -1,5 +1,6 @@
 package com.reiniertutoriales.vireolumatv.activity.main.compose
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -75,11 +76,15 @@ fun TvListRow(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val hovered by interaction.collectIsHoveredAsState()
+    val surface by animateColorAsState(
+        targetValue = if (selected && !focused) TvControlColors.Selected else TvControlColors.surface(focused, hovered),
+        label = "tv-row-surface",
+    )
     val metrics = LocalChromeMetrics.current
     val content = if (enabled) MaterialTheme.colorScheme.onSurface else Color.Gray
     Row(
         modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = metrics.row)
-            .background(if (selected && !focused) TvControlColors.Selected else TvControlColors.surface(focused, hovered), RowShape)
+            .background(surface, RowShape)
             .then(if (focused) Modifier.border(2.dp, TvControlColors.border(focused, hovered), RowShape) else Modifier)
             .combinedClickable(
                 interactionSource = interaction,
@@ -112,11 +117,15 @@ fun TvTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val hovered by interaction.collectIsHoveredAsState()
+    val surface by animateColorAsState(
+        targetValue = TvControlColors.surface(focused, hovered),
+        label = "tv-button-surface",
+    )
     val metrics = LocalChromeMetrics.current
     val shape = RoundedCornerShape(10.dp)
     Box(
         modifier = modifier.defaultMinSize(minWidth = 96.dp, minHeight = metrics.control)
-            .background(TvControlColors.surface(focused, hovered), shape)
+            .background(surface, shape)
             .border(if (focused) 2.dp else 1.dp, TvControlColors.border(focused, hovered), shape)
             .combinedClickable(interactionSource = interaction, indication = null, enabled = enabled,
                 role = Role.Button, onClick = onClick)
