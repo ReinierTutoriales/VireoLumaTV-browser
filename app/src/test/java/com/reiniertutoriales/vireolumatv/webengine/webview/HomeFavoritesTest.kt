@@ -69,14 +69,27 @@ class HomeFavoritesTest {
             // Another site asking for the same address gets nothing from the browser.
             page.currentOriginalUrl = Uri.parse("https://other.test/")
             assertNull(client.shouldInterceptRequest(page, request(address))?.takeIf { it.mimeType == "application/json" })
+            assertNull(client.shouldInterceptRequest(page, request(address, mainFrame = true)))
         } finally { engine.detach(destroyView = true) }
     }
 
-    private fun request(url: String) = Proxy.newProxyInstance(WebResourceRequest::class.java.classLoader,
+    @Test fun homeDocumentIsServedBeforeHistoryNavigationUpdatesTheCurrentPage() {
+        val engine = WebViewPageEngine(BrowserTab())
+        try {
+            val page = engine.createView(RuntimeEnvironment.getApplication()) as BrowserWebView
+            page.currentOriginalUrl = Uri.parse("https://other.test/")
+            val home = page.webViewClient.shouldInterceptRequest(page, request(Config.HOME_PAGE_URL, mainFrame = true))
+            assertEquals("text/html", home?.mimeType)
+            home?.data?.close()
+        } finally { engine.detach(destroyView = true) }
+    }
+
+    private fun request(url: String, mainFrame: Boolean = false) = Proxy.newProxyInstance(
+        WebResourceRequest::class.java.classLoader,
         arrayOf(WebResourceRequest::class.java)) { _, method, _ ->
         when (method.name) {
             "getUrl" -> Uri.parse(url)
-            "isForMainFrame" -> false
+            "isForMainFrame" -> mainFrame
             "getRequestHeaders" -> emptyMap<String, String>()
             "getMethod" -> "GET"
             else -> null
