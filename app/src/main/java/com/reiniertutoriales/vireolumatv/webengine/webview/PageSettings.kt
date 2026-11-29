@@ -37,9 +37,6 @@ internal object PageSettings {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOWNLOAD_FAVICONS_ENABLED)) {
             WebSettingsCompat.setDownloadFaviconsEnabled(settings, false)
         }
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.BACK_FORWARD_CACHE)) {
-            WebSettingsCompat.setBackForwardCacheEnabled(settings, true)
-        }
     }
 
     /** No access to the device's files or other apps' content; Safe Browsing always on. */
