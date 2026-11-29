@@ -75,7 +75,7 @@ object Favicons {
         val rawHost = url.host.lowercase(Locale.ROOT).ifEmpty { return null }
         val host = normalizeHost(rawHost).ifEmpty { return null }
         memory.get(host)?.let { return it }
-        val origin = "$scheme://${url.authority.lowercase(Locale.ROOT)}"
+        val origin = "$scheme://$rawHost${if (url.port > 0) ":${url.port}" else ""}"
         // Wait for another lookup of this host before taking a network permit.
         return hostLocks[(host.hashCode() and Int.MAX_VALUE) % hostLocks.size].withLock {
             memory.get(host) ?: lookUp(url, host, rawHost, origin)
@@ -178,8 +178,10 @@ object Favicons {
         null
     } }
 
-    private fun isWeb(address: String) =
-        runCatching { URL(address).protocol.lowercase(Locale.ROOT) in setOf("http", "https") }.getOrDefault(false)
+    private fun isWeb(address: String) = runCatching {
+        val url = URL(address)
+        url.protocol.lowercase(Locale.ROOT) in setOf("http", "https") && url.userInfo.isNullOrEmpty()
+    }.getOrDefault(false)
 
     private fun download(address: String): ByteArray? =
         IconFinder.openFollowingRedirects(URL(address), CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS) { _, stream ->

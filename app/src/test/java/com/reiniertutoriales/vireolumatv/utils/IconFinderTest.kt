@@ -83,4 +83,9 @@ class IconFinderTest {
             """{"icons": [{"src": "/a.png"}, {"src": """.reader())
         assertEquals(listOf("http://example.com/a.png"), icons.map { it.src })
     }
+
+    @Test(expected = java.io.IOException::class)
+    fun openFollowingRedirectsRejectsEmbeddedCredentials() {
+        IconFinder.openFollowingRedirects(URL("https://user:pass@127.0.0.1:1/icon.png"), 100, 100) { _, _ -> }
+    }
 }

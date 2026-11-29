@@ -264,7 +264,10 @@ class IconFinder {
         ): T {
             var current = initialUrl
             for (hop in 0..MAX_REDIRECTS) {
-                if (current.protocol.lowercase(Locale.ROOT) !in WEB_SCHEMES || current.host.isNullOrEmpty()) {
+                if (current.protocol.lowercase(Locale.ROOT) !in WEB_SCHEMES ||
+                    current.host.isNullOrEmpty() ||
+                    !current.userInfo.isNullOrEmpty()
+                ) {
                     throw java.io.IOException("Non-web icon redirect target")
                 }
                 val connection = current.openConnection().apply {

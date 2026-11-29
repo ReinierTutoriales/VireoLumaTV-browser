@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import android.view.WindowManager
 import android.widget.VideoView
 import androidx.activity.ComponentDialog
+import androidx.core.net.toUri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -220,7 +221,7 @@ internal class DlnaPlayerDialog(
         scope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 runCatching {
-                    val parsed = runCatching { android.net.Uri.parse(url) }.getOrNull()
+                    val parsed = runCatching { url.toUri() }.getOrNull()
                     if (!ExternalWebNavigation.isAllowed(parsed)) return@runCatching null
                     val conn = (URI.create(url).toURL().openConnection() as HttpURLConnection).apply {
                         instanceFollowRedirects = false

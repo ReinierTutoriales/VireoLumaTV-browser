@@ -342,6 +342,7 @@ app/src/main/res/values/strings.xml	REESCRITO
 app/src/main/res/values/styles.xml	REESCRITO
 app/src/main/res/values/themes.xml	REESCRITO
 app/src/main/res/xml/data_extraction_rules.xml	PROPIO
+app/src/main/res/xml/full_backup_content.xml	PROPIO
 app/src/main/res/xml/file_provider_paths.xml	PROPIO
 app/src/test/java/com/reiniertutoriales/vireolumatv/activity/downloads/DownloadListAdapterTest.kt	ELIMINADO
 app/src/test/java/com/reiniertutoriales/vireolumatv/activity/downloads/DownloadListTest.kt	PROPIO
