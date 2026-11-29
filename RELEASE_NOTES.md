@@ -1,3 +1,14 @@
+# VireoLumaTV 3.1.1
+
+Corrige la dirección que muestra la cápsula en Inicio y facilita que los accesos guardados obtengan sus iconos.
+
+- La cápsula muestra «Inicio». Al editar desde esa pantalla, el campo empieza vacío.
+- Los favoritos y accesos buscan su icono al guardarlos. Abrir un acceso antiguo permite recuperar un icono que aún faltaba. Mostrar Inicio recupera los iconos guardados sin iniciar descargas.
+- El bloqueador combina los recursos de reemplazo de sus conjuntos de reglas y respeta las prioridades y excepciones. La caché anterior se reconstruye desde las listas guardadas.
+- Se afinó la presentación del foco en los controles de TV y se actualizaron el logotipo y los iconos de la aplicación.
+
+Compatible con Android 7.0 o superior. El modo incógnito requiere Android 9 o superior. Instala el APK de tu arquitectura sobre la versión existente para conservar los datos.
+
 # VireoLumaTV 3.1.0
 
 Recupera los iconos guardados en Inicio, reduce trabajo repetido del bloqueador y mejora la carga de imágenes DLNA.
