@@ -17,7 +17,7 @@ use adblock::Engine;
 use scoped::Scoped;
 use jni::errors::ThrowRuntimeExAndDefault;
 use jni::objects::{JBooleanArray, JClass, JObjectArray, JString};
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
 use std::sync::{Arc, Mutex};
@@ -44,8 +44,71 @@ fn text(env: &Env, value: &JString) -> jni::errors::Result<String> {
 struct Blocker {
     engine: Engine,
     scoped: Option<Scoped>,
+    main_priorities: MainPriorities,
     /// Recent documents' generic-hiding inputs, newest first (see [Blocker::page]).
     pages: Mutex<VecDeque<(String, Arc<PageHiding>)>>,
+}
+
+/// Redirect rules in the main engine with explicit `:priority` (plus `0` if any `< 0` exists).
+struct MainPriorities {
+    levels: Vec<(i32, Engine)>,
+    source: String,
+}
+
+impl MainPriorities {
+    fn build(source: String, resources: &[Resource]) -> Self {
+        let mut has_explicit = false;
+        let mut has_negative = false;
+        let mut rules = Vec::new();
+        for line in source.lines() {
+            let Some(rest) = line.get(1..) else { continue };
+            let trusted = line.starts_with('T');
+            let prio = scoped::redirect_priority(rest);
+            if prio != 0 {
+                has_explicit = true;
+                if prio < 0 {
+                    has_negative = true;
+                }
+            }
+            rules.push((prio, trusted, rest));
+        }
+        if !has_explicit {
+            return MainPriorities { levels: Vec::new(), source: String::new() };
+        }
+        let mut by_level: HashMap<i32, [String; 2]> = HashMap::new();
+        let mut kept_source = String::new();
+        for (prio, trusted, rest) in rules {
+            if prio != 0 || has_negative {
+                let pair = by_level.entry(prio).or_default();
+                let slot = if trusted { &mut pair[1] } else { &mut pair[0] };
+                slot.push_str(rest);
+                slot.push('\n');
+                kept_source.push(if trusted { 'T' } else { 'U' });
+                kept_source.push_str(rest);
+                kept_source.push('\n');
+            }
+        }
+        let mut levels = Vec::with_capacity(by_level.len());
+        for (prio, [plain, trusted]) in by_level {
+            let mut set = FilterSet::new(false);
+            set.add_filter_list(trusted, options(true));
+            set.add_filter_list(plain, options(false));
+            let mut eng = Engine::new_with_filter_set(set);
+            eng.use_resources(resources.to_vec());
+            levels.push((prio, eng));
+        }
+        levels.sort_by_key(|a| std::cmp::Reverse(a.0));
+        MainPriorities { levels, source: kept_source }
+    }
+
+    fn priority_of(&self, request: &Request) -> i32 {
+        for (prio, eng) in &self.levels {
+            if eng.check_network_request(request).redirect.is_some() {
+                return *prio;
+            }
+        }
+        0
+    }
 }
 
 /// What generic hiding needs from a document's cosmetic resources: `$generichide` and the
@@ -59,12 +122,12 @@ struct PageHiding {
 /// Documents remembered per rule generation: the frames of a page and a few recent pages.
 const PAGES: usize = 16;
 
-/// Serialized [Blocker]: magic, main engine length (u64 LE), main engine, scoped rule source.
-const MAGIC: &[u8; 5] = b"VIRO1";
+/// Serialized [Blocker]: magic, main engine length + bytes, main priority source length + bytes, scoped source.
+const MAGIC: &[u8; 5] = b"VIRO2";
 
 impl Blocker {
-    fn new(engine: Engine, scoped: Option<Scoped>) -> Self {
-        Blocker { engine, scoped, pages: Mutex::new(VecDeque::with_capacity(PAGES)) }
+    fn new(engine: Engine, scoped: Option<Scoped>, main_priorities: MainPriorities) -> Self {
+        Blocker { engine, scoped, main_priorities, pages: Mutex::new(VecDeque::with_capacity(PAGES)) }
     }
 
     /// Keeps the generic-hiding inputs of `resources`, computed for `url` (without `#fragment`).
@@ -96,9 +159,12 @@ impl Blocker {
     /// Writes the container part by part: the engine's bytes are not copied into a second buffer.
     fn write(&self, out: &mut impl Write) -> io::Result<()> {
         let main = self.engine.serialize();
+        let prio = self.main_priorities.source.as_bytes();
         out.write_all(MAGIC)?;
         out.write_all(&(main.len() as u64).to_le_bytes())?;
         out.write_all(&main)?;
+        out.write_all(&(prio.len() as u64).to_le_bytes())?;
+        out.write_all(prio)?;
         out.write_all(self.scoped.as_ref().map(Scoped::source).unwrap_or("").as_bytes())?;
         out.flush()
     }
@@ -113,24 +179,41 @@ impl Blocker {
     fn deserialize(bytes: &[u8], resources: &str) -> Option<Self> {
         let rest = bytes.strip_prefix(MAGIC.as_slice())?;
         let length = usize::try_from(u64::from_le_bytes(rest.get(..8)?.try_into().ok()?)).ok()?;
-        let main = rest.get(8..8usize.checked_add(length)?)?;
-        let source = std::str::from_utf8(&rest[8 + length..]).ok()?.to_owned();
+        let after_main = rest.get(8usize.checked_add(length)?..)?;
+        let main = &rest[8..8 + length];
+        let prio_len = usize::try_from(u64::from_le_bytes(after_main.get(..8)?.try_into().ok()?)).ok()?;
+        let prio_end = 8usize.checked_add(prio_len)?;
+        let prio_source = std::str::from_utf8(after_main.get(8..prio_end)?).ok()?.to_owned();
+        let source = std::str::from_utf8(after_main.get(prio_end..)?).ok()?.to_owned();
         let mut engine = Engine::default();
         engine.deserialize(main).ok()?;
-        load_resources(&mut engine, resources);
-        Some(Blocker::new(engine, Scoped::build(source, options, parse_resources(resources))))
+        let parsed = parse_resources(resources);
+        let main_priorities = MainPriorities::build(prio_source, &parsed);
+        engine.use_resources(parsed.clone());
+        Some(Blocker::new(engine, Scoped::build(source, options, parsed), main_priorities))
     }
 
     /// Main blocks win; exceptions lift scoped rules unless a matching rule is important.
-    /// A `$redirect-rule=` in either engine supplies a replacement when the other blocks.
+    /// A `$redirect-rule=` in either engine supplies a replacement when the other blocks,
+    /// and competing redirects are resolved by numeric `:priority` (falling back to `$important`).
     fn check(&self, request: &Request, source: &str) -> BlockerResult {
         let mut result = self.engine.check_network_request(request);
-        let Some(scoped) = self.scoped.as_ref().and_then(|s| s.check(request, hostname(source))) else {
+        let Some((scoped, scoped_prio)) = self.scoped.as_ref().and_then(|s| s.check(request, hostname(source))) else {
             return result;
         };
         if result.should_block() {
-            if (result.redirect.is_none() || (scoped.important && !result.important)) && scoped.redirect.is_some() {
-                result.redirect = scoped.redirect;
+            if let Some(scoped_redirect) = scoped.redirect {
+                let take_scoped = match result.redirect {
+                    None => true,
+                    Some(_) => {
+                        let main_prio = self.main_priorities.priority_of(request);
+                        scoped_prio > main_prio
+                            || (scoped_prio == main_prio && scoped.important && !result.important)
+                    }
+                };
+                if take_scoped {
+                    result.redirect = Some(scoped_redirect);
+                }
             }
             return result;
         }
@@ -144,8 +227,14 @@ impl Blocker {
             return result;
         }
         let mut out = scoped;
-        if out.redirect.is_none() {
-            out.redirect = result.redirect;
+        if let Some(main_redirect) = result.redirect {
+            let take_main = match out.redirect {
+                None => true,
+                Some(_) => self.main_priorities.priority_of(request) > scoped_prio,
+            };
+            if take_main {
+                out.redirect = Some(main_redirect);
+            }
         }
         out
     }
@@ -160,6 +249,7 @@ fn page_key(url: &str) -> &str {
 struct Builder {
     set: FilterSet,
     scoped: String,
+    main_redirects: String,
     resources: Vec<Resource>,
     /// Names and aliases of the shipped resources, for [without_unknown_redirects].
     known: HashSet<String>,
@@ -173,20 +263,29 @@ impl Builder {
             .flat_map(|r| std::iter::once(&r.name).chain(&r.aliases))
             .cloned()
             .collect();
-        Builder { set: FilterSet::new(false), scoped: String::new(), resources, known }
+        Builder { set: FilterSet::new(false), scoped: String::new(), main_redirects: String::new(), resources, known }
     }
 
     fn add(&mut self, list: String, trusted: bool) {
         let list = without_unknown_redirects(list, &self.known);
         let list = scoped::partition(list, trusted, &mut self.scoped);
+        for line in list.lines() {
+            let trimmed = line.trim();
+            if trimmed.contains("redirect") && !trimmed.starts_with('!') && !trimmed.starts_with('[') && !trimmed.starts_with("@@") {
+                self.main_redirects.push(if trusted { 'T' } else { 'U' });
+                self.main_redirects.push_str(trimmed);
+                self.main_redirects.push('\n');
+            }
+        }
         self.set.add_filter_list(list, options(trusted));
     }
 
     fn finish(self) -> Blocker {
         let scoped = Scoped::build(self.scoped, options, self.resources.clone());
+        let main_priorities = MainPriorities::build(self.main_redirects, &self.resources);
         let mut engine = Engine::new_with_filter_set(self.set);
         engine.use_resources(self.resources);
-        Blocker::new(engine, scoped)
+        Blocker::new(engine, scoped, main_priorities)
     }
 }
 
@@ -215,6 +314,7 @@ fn parse_resources(resources_json: &str) -> Vec<Resource> {
     serde_json::from_str::<Vec<Resource>>(resources_json).unwrap_or_default()
 }
 
+#[cfg(test)]
 fn load_resources(engine: &mut Engine, resources_json: &str) {
     engine.use_resources(parse_resources(resources_json));
 }
@@ -665,6 +765,61 @@ mod tests {
             // Scoped blocks + main $redirect-rule= supplies replacement resource.
             let scoped_redirect = verdict(engine, "https://scoped-block.test/a.js", "https://page.test/", "script", "GET");
             assert!(scoped_redirect.starts_with("data:application/javascript;base64,"), "expected scoped redirect, got {scoped_redirect:?}");
+        }
+    }
+
+    #[test]
+    fn redirect_priority_picks_higher_numeric_priority_across_engines() {
+        let resources = r#"[
+            {"name":"noopjs","aliases":[],"kind":{"mime":"application/javascript"},"content":"KGZ1bmN0aW9uKCl7fSkoKQ=="},
+            {"name":"empty","aliases":[],"kind":{"mime":"text/plain"},"content":""}
+        ]"#;
+        let compile = |rules: &str| {
+            let mut builder = Builder::new(parse_resources(resources));
+            builder.add(rules.to_owned(), false);
+            builder.finish()
+        };
+        // Scoped :20 beats main :10; main :20 beats scoped :10; default 0 beats negative -5.
+        let rules = "||high-scoped.test/a.js$script,redirect=noopjs:10\n\
+             *$script,to=high-scoped.test,domain=site.test,redirect-rule=empty:20\n\
+             ||high-main.test/a.js$script,redirect=noopjs:20\n\
+             *$script,to=high-main.test,domain=site.test,redirect-rule=empty:10\n\
+             ||neg-main.test/a.js$script,redirect=noopjs:-5\n\
+             *$script,to=neg-main.test,domain=site.test,redirect-rule=empty";
+        let blocker = compile(rules);
+        let restored = Blocker::deserialize(&blocker.serialize(), resources).unwrap();
+        for engine in [&blocker, &restored] {
+            let s1 = verdict(engine, "https://high-scoped.test/a.js", "https://site.test/", "script", "GET");
+            assert!(s1.starts_with("data:text/plain;base64,"), "expected scoped :20 empty, got {s1:?}");
+            let s2 = verdict(engine, "https://high-main.test/a.js", "https://site.test/", "script", "GET");
+            assert!(s2.starts_with("data:application/javascript;base64,"), "expected main :20 noopjs, got {s2:?}");
+            let s3 = verdict(engine, "https://neg-main.test/a.js", "https://site.test/", "script", "GET");
+            assert!(s3.starts_with("data:text/plain;base64,"), "expected default 0 empty over -5, got {s3:?}");
+        }
+    }
+
+    #[test]
+    fn redirect_priority_is_independent_of_rule_order() {
+        let resources = r#"[
+            {"name":"noopjs","aliases":[],"kind":{"mime":"application/javascript"},"content":"KGZ1bmN0aW9uKCl7fSkoKQ=="},
+            {"name":"empty","aliases":[],"kind":{"mime":"text/plain"},"content":""}
+        ]"#;
+        let compile = |rules: &str| {
+            let mut builder = Builder::new(parse_resources(resources));
+            builder.add(rules.to_owned(), false);
+            builder.finish()
+        };
+        let forward = "||both.test/a.js$script,redirect=noopjs:5\n\
+             *$script,to=both.test,domain=site.test,redirect-rule=empty:15\n\
+             *$script,to=both.test,domain=other.test,redirect-rule=noopjs:25\n\
+             *$script,to=both.test,domain=other.test,redirect-rule=empty:15";
+        let reversed = forward.lines().rev().collect::<Vec<_>>().join("\n");
+        for rules in [forward, &reversed] {
+            let engine = compile(rules);
+            let win_scoped = verdict(&engine, "https://both.test/a.js", "https://site.test/", "script", "GET");
+            assert!(win_scoped.starts_with("data:text/plain;base64,"), "expected :15 empty, got {win_scoped:?}");
+            let win_bucket = verdict(&engine, "https://both.test/a.js", "https://other.test/", "script", "GET");
+            assert!(win_bucket.starts_with("data:application/javascript;base64,"), "expected :25 noopjs, got {win_bucket:?}");
         }
     }
 }
