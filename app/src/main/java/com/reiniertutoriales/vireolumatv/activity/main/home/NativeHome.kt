@@ -65,6 +65,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -643,9 +644,12 @@ internal class NativeHome(private val browser: MainActivity, private val host: F
             editing && tile.movable -> stringResource(R.string.home_edit_item).replace("%s", tile.title)
             else -> tile.title
         }
-        val initialIcon = remember(tile.url) { tile.url?.let { it.toUri().host }?.let(Favicons::cached) }
+        val builtInYoutube = tile.key == "youtube"
+        val initialIcon = remember(tile.url, builtInYoutube) {
+            if (builtInYoutube) null else tile.url?.let { it.toUri().host }?.let(Favicons::cached)
+        }
         var favicon by remember(tile.url) { mutableStateOf(initialIcon) }
-        if (favicon == null && tile.url != null) {
+        if (!builtInYoutube && favicon == null && tile.url != null) {
             LaunchedEffect(tile.url, refreshedFavicon == tile.url) { favicon = Favicons.stored(tile.url) }
         }
         Column(
@@ -661,8 +665,15 @@ internal class NativeHome(private val browser: MainActivity, private val host: F
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val loadedIcon = favicon
-            if (loadedIcon != null) Image(loadedIcon.asImageBitmap(), contentDescription = null, modifier = Modifier.size(28.dp))
-            else TvSymbolIcon(tile.icon, Modifier.size(28.dp))
+            when {
+                builtInYoutube -> Image(
+                    painterResource(R.drawable.home_youtube_icon),
+                    contentDescription = null,
+                    modifier = Modifier.size(28.dp).testTag("home_youtube_icon"),
+                )
+                loadedIcon != null -> Image(loadedIcon.asImageBitmap(), contentDescription = null, modifier = Modifier.size(28.dp))
+                else -> TvSymbolIcon(tile.icon, Modifier.size(28.dp))
+            }
             Text(tile.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

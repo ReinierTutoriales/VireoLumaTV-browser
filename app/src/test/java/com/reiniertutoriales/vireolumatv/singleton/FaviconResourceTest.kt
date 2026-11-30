@@ -61,7 +61,11 @@ class FaviconResourceTest {
         // Simulate an upgraded installation where the row was stored under the raw unnormalized host key ("legacy.test.").
         Favicons.store = object : Favicons.Store {
             override suspend fun find(host: String): SiteSettings? =
-                if (host == "legacy.test.") SiteSettings(host).apply { favicon = legacyFile.name } else null
+                when (host) {
+                    "legacy.test" -> SiteSettings(host)
+                    "legacy.test." -> SiteSettings(host).apply { favicon = legacyFile.name }
+                    else -> null
+                }
         }
         val fromStored = runBlocking { Favicons.stored("https://legacy.test./page") }
         assertNotNull("Favicons.stored must recover a legacy trailing-dot host row offline", fromStored)

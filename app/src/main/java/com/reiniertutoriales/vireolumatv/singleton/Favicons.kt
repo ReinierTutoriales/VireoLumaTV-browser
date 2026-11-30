@@ -37,8 +37,7 @@ object Favicons {
     /** Where a host's icon file is recorded (the hosts table). */
     interface Store {
         suspend fun find(host: String): SiteSettings? = null
-        suspend fun update(row: SiteSettings) {}
-        suspend fun insert(row: SiteSettings) {}
+        suspend fun save(host: String, favicon: String) {}
     }
 
     var store: Store = object : Store {}
@@ -97,8 +96,7 @@ object Favicons {
         if (AppContext.config.privateBrowsing) return null
         return hostLocks[(host.hashCode() and Int.MAX_VALUE) % hostLocks.size].withLock {
             memory.get(host) ?: try {
-                val row = withContext(Dispatchers.IO) { findStoredRow(host, rawHost) }
-                stored(row)?.also { memory.put(host, it) }
+                storedForHost(host, rawHost)?.also { memory.put(host, it) }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -116,8 +114,9 @@ object Favicons {
             .getOrDefault(host.trim().trimEnd('.'))
             .lowercase(Locale.ROOT)
 
-    private suspend fun findStoredRow(host: String, rawHost: String): SiteSettings? =
-        store.find(host) ?: if (rawHost != host) store.find(rawHost) else null
+    private suspend fun storedForHost(host: String, rawHost: String): Bitmap? = withContext(Dispatchers.IO) {
+        stored(store.find(host)) ?: if (host != rawHost) stored(store.find(rawHost)) else null
+    }
 
     /** Frees memory; the retry pauses stay, so memory pressure cannot start a burst of lookups. */
     fun trimMemory() = memory.evictAll()
@@ -131,8 +130,8 @@ object Favicons {
         failedAt.get(origin)?.let { if (SystemClock.elapsedRealtime() - it < RETRY_AFTER_MS) return null }
         val privateMode = AppContext.config.privateBrowsing
         val icon = try {
-            val row = if (privateMode) null else withContext(Dispatchers.IO) { findStoredRow(host, rawHost) }
-            stored(row) ?: fromSite(url)?.also { if (!privateMode) save(host, it, row?.takeIf { it.hostName == host }) }
+            val storedIcon = if (privateMode) null else storedForHost(host, rawHost)
+            storedIcon ?: fromSite(url)?.also { if (!privateMode) save(host, it) }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -143,12 +142,11 @@ object Favicons {
         return icon
     }
 
-    private suspend fun stored(row: SiteSettings?): Bitmap? {
+    private fun stored(row: SiteSettings?): Bitmap? {
         val name = row?.favicon ?: return null
-        return withContext(Dispatchers.IO) {
-            val file = File(directory, name)
-            if (!file.isFile || file.length() > MAX_BYTES) null else file.inputStream().use { it.readAtMost(MAX_BYTES) }?.let(::decode)
-        }
+        val file = File(directory, name)
+        return if (!file.isFile || file.length() > MAX_BYTES) null
+        else file.inputStream().use { it.readAtMost(MAX_BYTES) }?.let(::decode)
     }
 
     /**
@@ -202,9 +200,9 @@ object Favicons {
      * Writes the icon atomically under a hash of [host] (so no two sites share a file) and records it.
      * A failure only loses the saved copy, never the icon being shown.
      */
-    private suspend fun save(host: String, icon: Bitmap, row: SiteSettings?) = withContext(Dispatchers.IO) {
+    private suspend fun save(host: String, icon: Bitmap) = withContext(Dispatchers.IO) {
         try {
-            write(host, icon, row)
+            write(host, icon)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -212,7 +210,7 @@ object Favicons {
         }
     }
 
-    private suspend fun write(host: String, icon: Bitmap, row: SiteSettings?) {
+    private suspend fun write(host: String, icon: Bitmap) {
         val dir = directory
         if (!dir.isDirectory && !dir.mkdirs()) return
         val name = MessageDigest.getInstance("SHA-256").digest(host.toByteArray())
@@ -228,12 +226,7 @@ object Favicons {
                 file.failWrite(output)
                 throw error
             }
-            if (row != null) {
-                row.favicon = name
-                store.update(row)
-            } else {
-                store.insert(SiteSettings(host).apply { favicon = name })
-            }
+            store.save(host, name)
         }
     }
 

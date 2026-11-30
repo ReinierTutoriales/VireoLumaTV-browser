@@ -98,3 +98,11 @@ Each published release includes RELEASE_SOURCE.txt, identifying the exact applic
 source commit, and SIGNING.txt, identifying its APK certificate. SHA256SUMS.txt and
 its signature authenticate the release files. Consult the source and notices of the
 specific release you distribute.
+
+
+## Icono de YouTube
+
+El acceso preinstalado incluye el favicon de YouTube distribuido por Google. La marca de YouTube pertenece a sus titulares.
+
+- Fuente: https://www.gstatic.com/youtube/img/branding/favicon/favicon_144x144.png
+- SHA-256: 8639db0dbaa462e7bc11d7884c3a6cb84275dc988811cd2bfaf5cf2e65bc0fe0

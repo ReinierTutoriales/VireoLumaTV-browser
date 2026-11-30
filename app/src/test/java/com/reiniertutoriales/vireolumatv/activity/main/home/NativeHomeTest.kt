@@ -303,6 +303,7 @@ class NativeHomeTest {
                 "Home tile composition must load the persisted icon into memory when not yet cached",
                 com.reiniertutoriales.vireolumatv.singleton.Favicons.cached("saved-icon.test"),
             )
+            compose.onNodeWithTag("home_youtube_icon", useUnmergedTree = true).assertExists()
             assertEquals("Opening Home with an empty memory cache must make zero network requests",
                 0, networkHits.get())
         } finally {

@@ -618,3 +618,4 @@ app/src/main/java/com/reiniertutoriales/vireolumatv/activity/main/cast/LoungeSes
 app/src/main/java/com/reiniertutoriales/vireolumatv/activity/main/cast/YouTubeCastReceiver.kt	PROPIO
 app/src/test/java/com/reiniertutoriales/vireolumatv/activity/main/cast/LoungeProtocolTest.kt	PROPIO
 app/src/test/java/com/reiniertutoriales/vireolumatv/activity/main/cast/YouTubeCastReceiverTest.kt	PROPIO
+app/src/main/res/drawable-nodpi/home_youtube_icon.png	IDENTICO_BLOB
