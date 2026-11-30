@@ -37,8 +37,10 @@ class IncognitoFaviconTest {
         val previousDelegate = Favicons.store
         Favicons.store = object : Favicons.Store {
             override suspend fun find(host: String): SiteSettings? { reads++; return null }
-            override suspend fun insert(row: SiteSettings) { writes++; if (recordFails) error("disk full") }
-            override suspend fun update(row: SiteSettings) { writes++ }
+            override suspend fun save(host: String, favicon: String) {
+                writes++
+                if (recordFails) error("disk full")
+            }
         }
         val icon = ByteArrayOutputStream().also {
             Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it)

@@ -109,8 +109,9 @@ class FaviconNetworkTest {
         val previousStore = Favicons.store
         Favicons.store = object : Favicons.Store {
             override suspend fun find(host: String) = rows[host]
-            override suspend fun insert(row: com.reiniertutoriales.vireolumatv.model.SiteSettings) { rows[row.hostName] = row }
-            override suspend fun update(row: com.reiniertutoriales.vireolumatv.model.SiteSettings) { rows[row.hostName] = row }
+            override suspend fun save(host: String, favicon: String) {
+                rows[host] = com.reiniertutoriales.vireolumatv.model.SiteSettings(host).apply { this.favicon = favicon }
+            }
         }
         val bitmap = android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(android.graphics.Color.BLUE)

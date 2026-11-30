@@ -43,9 +43,8 @@ adblock-rust): `$replace` (77 rules), `##^` HTML filters (397), `$header=` (42),
 `$strict1p`/`$strict3p`, `$cname`, `$urlskip`, `$uritransform`, some `$removeparam` forms,
 `$csp` combined with a content type, and generic `#@#` exceptions.
 
-Known limits: a `$redirect-rule` among the `$to=`/`$denyallow=` rules only replaces requests
-those rules block, not requests blocked by the main lists. On YouTube, list scriptlets are
-skipped; `youtube_adblock.js` handles that site.
+A matching `$redirect-rule` can supply a replacement across the main and scoped engines.
+On YouTube, list scriptlets are skipped and `youtube_adblock.js` handles that site.
 
 ## DOM regression coverage
 
