@@ -1,3 +1,8 @@
+# VireoLumaTV 3.1.2
+
+- Al volver con el mando desde una página web, el historial vuelve a cargar Inicio aunque WebView todavía muestre la dirección anterior.
+- El acceso de YouTube incluye su icono en la aplicación. Inicio también recupera iconos de favoritos guardados con el nombre de dominio anterior.
+
 # VireoLumaTV 3.1.1
 
 Corrige la dirección que muestra la cápsula en Inicio y facilita que los accesos guardados obtengan sus iconos.
