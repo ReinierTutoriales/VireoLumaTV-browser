@@ -20,6 +20,7 @@ docs/superpowers/plans/2026-11-07-tv-audit-corrections.md	PROPIO
 .github/pull_request_template.md	PROPIO
 .github/workflows/baseline-profile.yml	PROPIO
 .github/workflows/benchmark.yml	PROPIO
+.github/workflows/dependencies.yml	PROPIO
 .github/workflows/ci.yml	PROPIO
 .github/workflows/release.yml	REESCRITO
 .github/workflows/startup-diagnosis.yml	ELIMINADO
@@ -557,6 +558,7 @@ RELEASE_NOTES.md	REESCRITO
 scripts/audit-apk-provenance.py	PROPIO
 scripts/capture-webview-memory.py	PROPIO
 scripts/check-source-inventory.py	PROPIO
+scripts/update-dependencies.py	PROPIO
 scripts/check-startup-avd.sh	PROPIO
 scripts/diagnose-published-startup.sh	ELIMINADO
 scripts/measure-inherited-lines.py	PROPIO
