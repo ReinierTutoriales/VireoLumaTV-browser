@@ -56,10 +56,20 @@ abstract class BuildRustAdblock : DefaultTask() {
     }
 
     /** The NDK AGP resolves, else the one preinstalled on CI runners. */
-    private fun ndk(): String = ndkDirectory.orNull?.asFile?.absolutePath
-        ?: listOf("ANDROID_NDK_HOME", "ANDROID_NDK_LATEST_HOME", "ANDROID_NDK_ROOT")
-            .firstNotNullOfOrNull { name -> System.getenv(name)?.takeIf { File(it).isDirectory } }
-        ?: throw GradleException("NDK not found: install the version in gradle/libs.versions.toml (android-ndk) with sdkmanager or set ANDROID_NDK_HOME")
+    private fun ndk(): String {
+        val path = ndkDirectory.orNull?.asFile?.absolutePath
+            ?: listOf("ANDROID_NDK_HOME", "ANDROID_NDK_LATEST_HOME", "ANDROID_NDK_ROOT")
+                .firstNotNullOfOrNull { name -> System.getenv(name)?.takeIf { File(it).isDirectory } }
+            ?: throw GradleException("NDK not found: install the version in gradle/libs.versions.toml (android-ndk) with sdkmanager or set ANDROID_NDK_HOME")
+        val properties = java.util.Properties()
+        File(path, "source.properties").inputStream().use { properties.load(it) }
+        val actual = properties.getProperty("Pkg.Revision")?.trim()
+        val expected = ndkVersion.get()
+        if (actual != expected) {
+            throw GradleException("NDK revision mismatch at $path: expected $expected, found $actual")
+        }
+        return path
+    }
 }
 
 // Opt-in compiler diagnostics; no runtime dependency or production behavior change.
@@ -205,7 +215,7 @@ dependencies {
 val rustCrate = rootProject.layout.projectDirectory.dir("native/adblock-jni")
 fun BuildRustAdblock.configureCrate() {
     crateDir.set(rustCrate)
-    sources.from(rustCrate.file("Cargo.toml"), rustCrate.file("Cargo.lock"), rustCrate.file("build.sh"), rustCrate.dir("src"))
+    sources.from(rootProject.layout.projectDirectory.file("rust-toolchain.toml"), rustCrate.file("Cargo.toml"), rustCrate.file("Cargo.lock"), rustCrate.file("build.sh"), rustCrate.dir("src"))
     val ndk = androidComponents.sdkComponents.ndkDirectory
     ndkDirectory.set(providers.provider { runCatching { ndk.get() }.getOrNull() })
     minSdk.set(libs.versions.android.minSdk.get().toInt())
