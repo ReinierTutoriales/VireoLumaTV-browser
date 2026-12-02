@@ -107,7 +107,12 @@ def update_rust():
 
 @functools.cache
 def action_release(repo):
-    tag = json.loads(read(f"https://api.github.com/repos/{repo}/releases/latest"))["tag_name"]
+    endpoint = f"repos/{repo}/releases/latest"
+    if os.environ.get("GH_TOKEN"):
+        tag = subprocess.check_output(["gh", "api", "--hostname", "github.com", endpoint,
+                                       "--jq", ".tag_name"], text=True).strip()
+    else:
+        tag = json.loads(read(f"https://api.github.com/{endpoint}"))["tag_name"]
     numbers(tag.removeprefix("v"))
     ref = f"refs/tags/{tag}"
     output = subprocess.check_output(["git", "ls-remote", f"https://github.com/{repo}.git",
