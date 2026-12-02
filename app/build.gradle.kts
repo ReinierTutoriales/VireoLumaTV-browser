@@ -1,4 +1,5 @@
 import java.io.File
+import java.util.Properties
 import javax.inject.Inject
 import org.gradle.process.ExecOperations
 
@@ -61,7 +62,7 @@ abstract class BuildRustAdblock : DefaultTask() {
             ?: listOf("ANDROID_NDK_HOME", "ANDROID_NDK_LATEST_HOME", "ANDROID_NDK_ROOT")
                 .firstNotNullOfOrNull { name -> System.getenv(name)?.takeIf { File(it).isDirectory } }
             ?: throw GradleException("NDK not found: install the version in gradle/libs.versions.toml (android-ndk) with sdkmanager or set ANDROID_NDK_HOME")
-        val properties = java.util.Properties()
+        val properties = Properties()
         File(path, "source.properties").inputStream().use { properties.load(it) }
         val actual = properties.getProperty("Pkg.Revision")?.trim()
         val expected = ndkVersion.get()
