@@ -238,9 +238,9 @@ jobs:
       - name: Use current Android 37 AVD tools
         if: matrix.api == '37.0'
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'cmdline-tools;22.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'cmdline-tools;23.0'
           rm -rf "$ANDROID_HOME/cmdline-tools/latest"
-          ln -s 22.0 "$ANDROID_HOME/cmdline-tools/latest"
+          ln -s 23.0 "$ANDROID_HOME/cmdline-tools/latest"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --version
       - name: Start minified APK and preserve installed data
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
