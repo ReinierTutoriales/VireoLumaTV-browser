@@ -31,4 +31,8 @@ jobs:
             echo "All checked dependencies are current." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          if [[ -z "${GH_TOKEN:-}" ]]; then
+            echo "::error::DEPENDENCY_OWNER_TOKEN is unavailable. Configure the repository Actions secret or run the updater with the authenticated owner CLI."
+            exit 1
+          fi
           scripts/integrate-dependencies.sh
