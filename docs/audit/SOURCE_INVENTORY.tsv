@@ -558,6 +558,7 @@ RELEASE_NOTES.md	REESCRITO
 scripts/audit-apk-provenance.py	PROPIO
 scripts/capture-webview-memory.py	PROPIO
 scripts/check-source-inventory.py	PROPIO
+scripts/integrate-dependencies.sh	PROPIO
 scripts/update-dependencies.py	PROPIO
 scripts/check-startup-avd.sh	PROPIO
 scripts/diagnose-published-startup.sh	ELIMINADO

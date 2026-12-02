@@ -44,6 +44,14 @@ def android_versions():
     index = ET.fromstring(read("https://dl.google.com/android/repository/repository2-3.xml"))
     paths = [p.attrib["path"] for p in index.findall("remotePackage")
              if p.find("channelRef") is None or p.find("channelRef").get("ref") == "channel-0"]
+    tools = latest(p.split(";")[1] for p in paths if p.startswith("cmdline-tools;"))
+    ci = Path(".github/workflows/ci.yml")
+    workflow = ci.read_text()
+    old = re.search(r"--install 'cmdline-tools;([\d.]+)'", workflow)[1]
+    if numbers(tools) < numbers(old):
+        raise ValueError(f"Older Android command-line tools: {tools}")
+    ci.write_text(workflow.replace(f"cmdline-tools;{old}'", f"cmdline-tools;{tools}'")
+                  .replace(f"ln -s {old} ", f"ln -s {tools} "))
     ndk = latest(p.split(";")[1] for p in paths if p.startswith("ndk;"))
     platform = latest(p.removeprefix("platforms;android-") for p in paths if p.startswith("platforms;android-"))
     major, _, minor = platform.partition(".")
@@ -146,18 +154,28 @@ def update_wrapper():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apply", action="store_true", help="apply updates to the current checkout")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--integrate", action="store_true", help="resolve from the remote default branch, run CI and integrate")
+    mode.add_argument("--apply", action="store_true", help="apply updates to the current checkout")
     args = parser.parse_args()
     root = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip())
     with tempfile.TemporaryDirectory() as tmp:
         tree = Path(tmp) / "repo"
-        subprocess.run(["git", "clone", "--quiet", "--no-local", str(root), str(tree)], check=True)
+        if args.integrate:
+            repo = subprocess.check_output(["gh", "repo", "view", "--json", "nameWithOwner",
+                                            "--jq", ".nameWithOwner"], text=True).strip()
+            subprocess.run(["gh", "repo", "clone", repo, str(tree), "--", "--depth", "1"], check=True)
+        else:
+            subprocess.run(["git", "clone", "--quiet", "--no-local", str(root), str(tree)], check=True)
         os.chdir(tree)
         update_catalog()
         update_rust()
         update_actions()
         update_wrapper()
         subprocess.run(["git", "diff", "--check"], check=True)
+        if args.integrate:
+            subprocess.run(["bash", str(root / "scripts/integrate-dependencies.sh")], check=True)
+            return
         patch = subprocess.check_output(["git", "diff", "--binary"])
         os.chdir(root)
         if patch and args.apply:

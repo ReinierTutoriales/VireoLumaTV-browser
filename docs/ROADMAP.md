@@ -102,13 +102,18 @@ sus referencias fechadas deben contrastarse con el código actual antes de actua
 
 ## Actualizar dependencias
 
-Desde una rama de mantenimiento, ejecuta `python3 scripts/update-dependencies.py --apply`
-con Python 3.11+, Git, Cargo, rustup y el entorno Android de compilación. El script
-consulta las versiones estables de Maven, Android SDK/NDK, Gradle, Rust, crates.io
-y las acciones fijadas por SHA. Conserva la API mínima y resuelve las transitivas
-de Cargo en el lockfile. Trabaja sobre el último commit de la rama en una copia
-temporal. Solo aplica el parche completo si Git puede incorporarlo al árbol local.
+Ejecuta `python3 scripts/update-dependencies.py --integrate` con GitHub CLI autenticado
+como propietario, Python 3.11+, Git, Cargo, rustup y el entorno de compilación.
+Parte de la rama principal remota en una copia temporal. Consulta Maven,
+Android SDK/NDK, Gradle, Rust, crates.io y las acciones de GitHub, actualiza
+los manifiestos y resuelve Cargo.lock. Si hay cambios, publica un commit,
+ejecuta la CI y avanza la rama principal al mismo SHA cuando pasan las pruebas.
+Si la rama principal diverge, GitHub rechaza la integración. Sin novedades,
+el proceso termina sin crear commits.
 
-Sin `--apply` escribe el parche en la salida estándar. En Actions, el propietario
-puede ejecutar **Check stable dependency updates** y descargar `dependency-patch`.
-Revisa el diff y valida el commit con CI antes de integrar.
+En Actions, **Integrate stable dependency updates → Run workflow** ejecuta
+el mismo proceso desde la rama principal. Para publicar desde Actions configura
+el secreto de repositorio `DEPENDENCY_OWNER_TOKEN` con un token del propietario
+limitado a este repositorio con escritura de Contents, Actions y Workflows.
+La CLI local usa la sesión del propietario y no necesita ese secreto.
+`--apply` aplica solo los cambios locales; sin opciones se imprime el parche.
