@@ -99,3 +99,16 @@ una limpieza y no publicar versiones sin petición expresa.
 [AGENTS.md](../AGENTS.md) y la política de regresión contienen las reglas vigentes.
 El [plan de implementación](IMPLEMENTATION_PLAN.md) describe contratos y escenarios;
 sus referencias fechadas deben contrastarse con el código actual antes de actuar.
+
+## Actualizar dependencias
+
+Desde una rama de mantenimiento, ejecuta `python3 scripts/update-dependencies.py --apply`
+con Python 3.11+, Git, Cargo, rustup y el entorno Android de compilación. El script
+consulta las versiones estables de Maven, Android SDK/NDK, Gradle, Rust, crates.io
+y las acciones fijadas por SHA. Conserva la API mínima y resuelve las transitivas
+de Cargo en el lockfile. Trabaja sobre el último commit de la rama en una copia
+temporal. Solo aplica el parche completo si Git puede incorporarlo al árbol local.
+
+Sin `--apply` escribe el parche en la salida estándar. En Actions, el propietario
+puede ejecutar **Check stable dependency updates** y descargar `dependency-patch`.
+Revisa el diff y valida el commit con CI antes de integrar.
