@@ -1,3 +1,11 @@
+# VireoLumaTV 3.1.4
+
+Actualiza dependencias y herramientas de compilación a sus últimas versiones estables.
+
+- crate serde_json: 1.0.154 -> 1.0.157
+
+Compatible con Android 7.0 o superior. El modo incógnito requiere Android 9 o superior. Instala el APK de tu arquitectura sobre la versión existente para conservar los datos.
+
 # VireoLumaTV 3.1.2
 
 - Al volver con el mando desde una página web, el historial vuelve a cargar Inicio aunque WebView todavía muestre la dirección anterior.
