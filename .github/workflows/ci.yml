@@ -80,6 +80,7 @@ jobs:
           node scripts/test-home-page-security.cjs
           python scripts/test-apk-provenance.py
           python scripts/test-memory-capture.py
+          python scripts/test-update-dependencies.py
           node scripts/test-blob-transfer.cjs
           node scripts/test-webview-controls.cjs
           node scripts/test-youtube-adblock.cjs
