@@ -60,15 +60,23 @@ internal object AdblockRequestClassifier {
             "mp4", "mov", "avi", "webm", "mp3", "m4a", "ogg", "wav", "m3u8", "mpd" -> return "media"
         }
         // Accept can mix HTML, images and wildcards; parse only on ambiguous requests.
-        val accepted = acceptHeader?.split(',')?.map { it.substringBefore(';').trim().lowercase(Locale.ROOT) }
-        val types = accepted?.filter { it != "*/*" }
-        if (types.isNullOrEmpty()) return "unknown"
-        if (types.all { it == "application/json" || it.endsWith("+json") }) return "xhr"
-        if (types.all { it.startsWith("image/") }) return "image"
-        if (types.all { it == "text/css" }) return "style"
-        if (types.all { it == "application/javascript" || it == "text/javascript" }) return "script"
-        if (types.all { it.startsWith("audio/") || it.startsWith("video/") }) return "media"
-        if (types.all { it == "text/html" || it == "application/xhtml+xml" }) return "subdocument"
-        return "unknown"
+        if (acceptHeader == null) return "unknown"
+        var result: String? = null
+        for (entry in acceptHeader.splitToSequence(',')) {
+            val mime = entry.substringBefore(';').trim().lowercase(Locale.ROOT)
+            if (mime == "*/*") continue
+            val type = when {
+                mime == "application/json" || mime.endsWith("+json") -> "xhr"
+                mime.startsWith("image/") -> "image"
+                mime == "text/css" -> "style"
+                mime == "application/javascript" || mime == "text/javascript" -> "script"
+                mime.startsWith("audio/") || mime.startsWith("video/") -> "media"
+                mime == "text/html" || mime == "application/xhtml+xml" -> "subdocument"
+                else -> return "unknown"
+            }
+            if (result != null && result != type) return "unknown"
+            result = type
+        }
+        return result ?: "unknown"
     }
 }

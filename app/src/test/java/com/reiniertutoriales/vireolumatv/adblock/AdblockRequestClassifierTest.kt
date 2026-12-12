@@ -60,6 +60,24 @@ class AdblockRequestClassifierTest {
         assertEquals("unknown", classify("/api", mapOf("Accept" to "application/json,text/html")))
     }
 
+    @Test fun ambiguousAcceptPreservesHomogeneousTypesAndRejectsMixedTypes() {
+        val cases = mapOf(
+            "*/*;q=0.8, IMAGE/PNG, image/webp" to "image",
+            "audio/mp4,video/webm,*/*" to "media",
+            "application/javascript,text/javascript" to "script",
+            "application/json,application/problem+json" to "xhr",
+            "text/css,*/*" to "style",
+            "text/html" to "subdocument",
+            "*/*,*/*;q=0.1" to "unknown",
+            "image/png,video/mp4" to "unknown",
+            "image/png," to "unknown",
+            "application/octet-stream,image/png" to "unknown",
+        )
+        for ((accept, expected) in cases) {
+            assertEquals(accept, expected, classify("/resource", mapOf("Accept" to accept)))
+        }
+    }
+
     @Test fun navigationUsesItsOwnHostWhileSubresourcesUseTheContainingPage() {
         val destination = Uri.parse("https://new-page.test/")
         val previousPage = Uri.parse("https://old-page.test/")
