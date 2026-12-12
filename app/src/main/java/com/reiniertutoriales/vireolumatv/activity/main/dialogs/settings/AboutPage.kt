@@ -16,6 +16,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import com.reiniertutoriales.vireolumatv.activity.main.compose.LocalChromeMetrics
@@ -53,11 +57,13 @@ class AboutPage(private val context: Context, private val scope: CoroutineScope,
         val metrics = LocalChromeMetrics.current
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
             Image(painterResource(R.drawable.brand_lockup), contentDescription = null,
-                modifier = Modifier.widthIn(max = metrics.control * 6).fillMaxWidth(if (metrics.stacked) 0.5f else 1f)
-                    .aspectRatio(1024f / 441f).testTag("aboutBrand"))
-            Column(Modifier.weight(1f)) {
-                SettingsInfo(stringResource(R.string.app_name), sizeSp = 20)
-                SettingsInfo(stringResource(R.string.about_tagline))
+                modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.5f)
+                    .aspectRatio(960f / 413f).testTag("aboutBrand"))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(metrics.gap)) {
+                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.semantics { heading() })
+                Text(stringResource(R.string.about_tagline), style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         SettingsValue(stringResource(R.string.about_source), null, "rowProjectSource") { open(SOURCES_URL) }

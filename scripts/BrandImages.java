@@ -26,7 +26,7 @@ class BrandImages {
         if (source.getWidth() != 1024 || source.getHeight() != 441)
             throw new IllegalStateException("Unexpected artwork dimensions");
         // This region contains the complete ring and V, before the first wordmark letter at x=340.
-        BufferedImage emblem = source.getSubimage(80, 80, 256, 280);
+        BufferedImage emblem = source.getSubimage(82, 81, 256, 280);
         BufferedImage transparent = new BufferedImage(256, 280, BufferedImage.TYPE_INT_ARGB);
         for (int y = 0; y < 280; y++) for (int x = 0; x < 256; x++) {
             int rgb = emblem.getRGB(x, y);
@@ -38,10 +38,12 @@ class BrandImages {
                 | ((g * 255 + a / 2) / a << 8) | (b * 255 + a / 2) / a);
         }
         emit("drawable-xxxhdpi/brand_logo.png", fit(transparent, 320, 320, 256, true));
-        emit("drawable-xxxhdpi/brand_symbol.png", fit(transparent, 96, 96, 80, false));
-        // Full artwork, proportionally scaled. Only the original exterior black padding is clipped.
-        emit("drawable-xxxhdpi/brand_banner_pixels.png", fit(source, 640, 360, 672.0 * 441 / 1024, true));
-        emit("drawable-xxxhdpi/brand_lockup.png", fit(source, 640, 276, 640.0 * 441 / 1024, true));
+        emit("drawable-xxxhdpi/brand_symbol.png", fit(transparent, 104, 104, 96, false));
+        // Visible bounds of the approved mark: [86, 914) x [87, 388). Center the ink,
+        // trimming only black margins. At 240 dp the About header needs 960 px at xxxhdpi.
+        BufferedImage lockup = source.getSubimage(20, 28, 960, 413);
+        emit("drawable-xxxhdpi/brand_banner_pixels.png", fit(lockup, 640, 360, 413.0 * 672 / 1024, true));
+        emit("drawable-xxxhdpi/brand_lockup.png", fit(lockup, 960, 413, 413, true));
         System.out.println(check ? "Artwork pixels and proportions match the approved PNG." : "Lossless PNG resources generated.");
     }
 

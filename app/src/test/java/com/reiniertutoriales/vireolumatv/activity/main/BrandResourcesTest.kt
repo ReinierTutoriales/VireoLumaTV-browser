@@ -31,6 +31,16 @@ class BrandResourcesTest {
         assertEquals(90, banner.intrinsicHeight)
     }
 
+    @Test fun inAppArtworkCoversItsComposeBoundsAtMdpi() {
+        val app = RuntimeEnvironment.getApplication()
+        val mark = app.getDrawable(R.drawable.brand_lockup)!!
+        assertEquals(240, mark.intrinsicWidth)
+        assertEquals(103, mark.intrinsicHeight)
+        val symbol = app.getDrawable(R.drawable.brand_symbol)!!
+        assertEquals(26, symbol.intrinsicWidth)
+        assertEquals(26, symbol.intrinsicHeight)
+    }
+
     @Test fun materialBrandPairsKeepReadableContrast() {
         val app = RuntimeEnvironment.getApplication()
         fun luminance(color: Int): Double {
@@ -78,6 +88,6 @@ class BrandResourcesTest {
         render("icon", icon, 320, 320)
         render("banner", banner, 640, 360)
         render("internal", app.getDrawable(R.drawable.brand_logo)!!, 320, 320)
-        render("about", app.getDrawable(R.drawable.brand_lockup)!!, 640, 276)
+        render("about", app.getDrawable(R.drawable.brand_lockup)!!, 960, 413)
     }
 }

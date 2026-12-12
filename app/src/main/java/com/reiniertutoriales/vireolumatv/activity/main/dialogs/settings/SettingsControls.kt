@@ -58,8 +58,8 @@ internal fun SettingsSection(@StringRes title: Int) {
 
 /** Read-only text between rows. */
 @Composable
-internal fun SettingsInfo(text: String, modifier: Modifier = Modifier, sizeSp: Int = 16) {
-    Text(text, color = Color.LightGray, fontSize = sizeSp.sp, modifier = modifier.padding(start = 4.dp, bottom = 10.dp))
+internal fun SettingsInfo(text: String, modifier: Modifier = Modifier) {
+    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge, modifier = modifier.padding(start = 4.dp, bottom = 10.dp))
 }
 
 /** A row that opens or runs something; [value] is shown below the title. */

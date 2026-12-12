@@ -194,6 +194,9 @@ class SettingsTabsTest {
     @Test fun aboutPageShowsTheOwnerAndMitAndReachesEveryLink() {
         show()
         activate("about_page_tab")
+        val logo = compose.onNodeWithTag("aboutBrand").assertIsDisplayed().fetchSemanticsNode().boundsInWindow
+        val artwork = compose.activity.getDrawable(R.drawable.brand_lockup)!!
+        assertTrue("Avoid upscaling the decoded logo", logo.width <= artwork.intrinsicWidth)
         compose.onNodeWithTag("rowProjectSource").assertTextContains("ReinierTutoriales", substring = true)
         compose.onNodeWithTag("rowLicense").assertTextContains("MIT", substring = true)
         assertEquals(listOf("rowProjectSource", "rowLicense", "rowPrivacyPolicy", "btnCheckUpdate"),

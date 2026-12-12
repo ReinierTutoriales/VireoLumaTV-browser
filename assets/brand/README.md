@@ -10,10 +10,10 @@ Run `python scripts/generate-brand-assets.py` with a JDK (21+) to export PNG res
 - Adaptive launcher: 108 × 108 dp layer; emblem fits inside the centered 66 dp safe circle.
 - Legacy TV banner: 160 × 90 dp; complete lockup with exterior black padding removed only at the canvas edges.
 - Adaptive banner: 240 × 135 dp layer; the same lockup centered in its 160 × 90 dp viewport.
-- About: complete artwork with its original aspect ratio.
-- In-app favicon: isolated emblem with a transparent black matte, preserving its appearance on black.
+- About: complete mark centered by trimming black margins, 960 × 413 px for a maximum width of 240 dp.
+- In-app favicon: 26 dp isolated emblem with the black matte removed, preserving its appearance on black.
 
-PNG resources are tagged xxxhdpi; Android selects and scales them for lower densities. The largest exported image is 640 × 360 px; adaptive layers reuse the images through proportional insets. The launcher supplies its own mask. The superseded traced SVG and XML contours are removed.
+PNG resources are tagged xxxhdpi; Android selects and scales them for lower densities. The largest exported image is 960 × 413 px; adaptive layers reuse the images through proportional insets. The launcher supplies its own mask. The superseded traced SVG and XML contours are removed.
 
 The native UI uses TV Material 3 color roles: cyan `#80DEEA` primary on black, `#00363A` on primary, `#004F55` primary container and `#B2EBF2` on container. These are UI colors; they do not recolor the artwork. Existing neutral surfaces, white focus outline and semantic shield colors are retained.
 
