@@ -5,7 +5,8 @@ import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
@@ -52,8 +53,9 @@ class AboutPage(private val context: Context, private val scope: CoroutineScope,
         val metrics = LocalChromeMetrics.current
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
             Image(painterResource(R.drawable.brand_lockup), contentDescription = null,
-                modifier = Modifier.width(metrics.control * 6).aspectRatio(1024f / 441f))
-            Column {
+                modifier = Modifier.widthIn(max = metrics.control * 6).fillMaxWidth(if (metrics.stacked) 0.5f else 1f)
+                    .aspectRatio(1024f / 441f).testTag("aboutBrand"))
+            Column(Modifier.weight(1f)) {
                 SettingsInfo(stringResource(R.string.app_name), sizeSp = 20)
                 SettingsInfo(stringResource(R.string.about_tagline))
             }

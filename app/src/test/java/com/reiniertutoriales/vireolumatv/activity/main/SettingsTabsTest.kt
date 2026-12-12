@@ -169,6 +169,10 @@ class SettingsTabsTest {
         compose.onNodeWithTag("about_page_tab").assertIsFocused().assertIsDisplayed()
             .performKeyInput { pressKey(Key.DirectionCenter) }
         compose.onNodeWithTag("rowLicense").assertIsDisplayed()
+        val logo = compose.onNodeWithTag("aboutBrand").assertIsDisplayed().fetchSemanticsNode().boundsInWindow
+        val row = compose.onNodeWithTag("rowLicense").fetchSemanticsNode().boundsInWindow
+        assertTrue("The logo leaves room for readable text", logo.width <= row.width / 2)
+        assertEquals(1024f / 441f, logo.width / logo.height, 0.05f)
     }
 
     @Test fun focusAloneNeverSwitchesThePageAndReturningKeepsUnsavedValues() {
