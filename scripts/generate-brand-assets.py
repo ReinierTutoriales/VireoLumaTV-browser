@@ -17,10 +17,10 @@ def generate():
     background = master.find('s:rect', ns).attrib['fill']
     path_nodes = {p.attrib['id']: p for p in master.findall('s:path', ns)}
     paths = {k: v.attrib['d'] for k, v in path_nodes.items()}
-    foreground = path_nodes['bird'].attrib['fill']
-    accent = path_nodes['bird_accent'].attrib['fill'] if 'bird_accent' in path_nodes else foreground
-    assert {'bird', 'letters'}.issubset(paths)
-    assert path_nodes['letters'].attrib['fill'] == foreground
+    assert {'emblem', 'pill', 'letters'}.issubset(paths)
+    foreground = path_nodes['emblem'].attrib['fill']
+    accent = path_nodes['pill'].attrib['fill']
+    wordmark = path_nodes['letters'].attrib['fill']
 
     def points(data):
         values = list(map(float, re.findall(r'-?\d+(?:\.\d+)?', data)))
@@ -44,9 +44,6 @@ def generate():
                 + body +
                 '    </group>\n')
 
-    def fit(data, x, y, width, height, circle=None):
-        return fit_layers([(data, '@color/brand_foreground')], x, y, width, height, circle=circle)
-
     def vector(width, height, content, opaque=False):
         backdrop = (f'    <path android:fillColor="@color/brand_background" '
                     f'android:pathData="M0,0H{width}V{height}H0Z"/>\n') if opaque else ''
@@ -55,23 +52,30 @@ def generate():
                 f'android:viewportWidth="{width}" android:viewportHeight="{height}">\n'
                 + backdrop + content + '</vector>\n')
 
-    bird_layers = [(paths['bird'], '@color/brand_foreground')]
-    if 'bird_accent' in paths:
-        bird_layers.append((paths['bird_accent'], '@color/brand_accent'))
-    lockup_layers = bird_layers + [(paths['letters'], '@color/brand_foreground')]
+    emblem_layers = [(paths['emblem'], '@color/brand_foreground')]
+    lockup_layers = [
+        (paths['emblem'], '@color/brand_foreground'),
+        (paths['pill'], '@color/brand_accent'),
+        (paths['letters'], '@color/brand_wordmark'),
+    ]
     lockup = ' '.join(data for data, _ in lockup_layers)
 
-    logo = vector(80, 80, fit_layers(lockup_layers, 8, 8, 64, 64), True)
-    banner = fit_layers(bird_layers, 16, 15, 58, 60) + fit(paths['letters'], 82, 29, 64, 32)
-    adaptive_banner = fit_layers(bird_layers, 56, 37.5, 58, 60) + fit(paths['letters'], 122, 51.5, 64, 32)
+    # Legacy 1:1 launcher icon (80x80 dp mdpi) with 8 dp safe margin (64x64 dp mark).
+    logo = vector(80, 80, fit_layers(emblem_layers, 8, 8, 64, 64), True)
+    # Legacy 16:9 TV banner (160x90 dp mdpi) with 12 dp horizontal / 9 dp vertical safe margins.
+    banner = fit_layers(lockup_layers, 12, 9, 136, 72)
+    # Adaptive 16:9 TV banner foreground (240x135 dp) centered inside the 160x90 dp safe zone.
+    adaptive_banner = fit_layers(lockup_layers, 52, 31.5, 136, 72)
     result = {
         'values/brand.xml': ('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
                              f'    <color name="brand_background">{background}</color>\n'
                              f'    <color name="brand_foreground">{foreground}</color>\n'
-                             f'    <color name="brand_accent">{accent}</color>\n</resources>\n'),
+                             f'    <color name="brand_accent">{accent}</color>\n'
+                             f'    <color name="brand_wordmark">{wordmark}</color>\n</resources>\n'),
         'drawable/brand_logo.xml': logo,
-        'drawable/brand_symbol.xml': vector(24, 24, fit_layers(bird_layers, 2, 2, 20, 20)),
-        'drawable/brand_icon_foreground.xml': vector(108, 108, fit_layers(lockup_layers, 21, 21, 66, 66, circle=32)),
+        'drawable/brand_symbol.xml': vector(24, 24, fit_layers(emblem_layers, 2, 2, 20, 20)),
+        # Adaptive 1:1 icon foreground (108x108 dp) strictly inside the 66 dp circular / 72x72 dp safe zone.
+        'drawable/brand_icon_foreground.xml': vector(108, 108, fit_layers(emblem_layers, 22, 22, 64, 64, circle=32)),
         'drawable/brand_banner_foreground.xml': vector(240, 135, adaptive_banner),
         'mipmap-anydpi/ic_launcher.xml': logo,
         'mipmap-anydpi/tv_banner.xml': vector(160, 90, banner, True),
@@ -87,14 +91,18 @@ def generate():
     top = math.floor(min(y for _, y in pts)) - 24
     width = math.ceil(max(x for x, _ in pts)) + 24 - left
     height = math.ceil(max(y for _, y in pts)) + 24 - top
-    for theme, color in [('light', background), ('dark', foreground)]:
-        outlines = ''.join(
-            f'<path fill="{accent if key == "bird_accent" else color}" d="{data}"/>\n'
-            for key, data in paths.items()
+    for theme, emblem_color, pill_color, text_color in [
+        ('light', '#00838F', '#B2EBF2', '#0D131F'),
+        ('dark', foreground, accent, wordmark),
+    ]:
+        outlines = (
+            f'<path fill="{emblem_color}" d="{paths["emblem"]}"/>\n'
+            f'<path fill="{pill_color}" d="{paths["pill"]}"/>\n'
+            f'<path fill="{text_color}" d="{paths["letters"]}"/>\n'
         )
         outputs[ROOT / f'assets/brand/logo-readme-{theme}.svg'] = (
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{left} {top} {width} {height}">\n'
-            '<title>VireoLumaTV — logotipo con las iniciales VLTV</title>\n'
+            '<title>VireoLumaTV Browser — logotipo Android TV</title>\n'
             + outlines + '</svg>\n')
     return outputs
 
