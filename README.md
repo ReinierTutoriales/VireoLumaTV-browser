@@ -1,6 +1,5 @@
 <p align="center">
-  <img src="assets/brand/logo-readme-light.svg#gh-light-mode-only" width="148" alt="Logotipo de VireoLumaTV con las iniciales VLTV">
-  <img src="assets/brand/logo-readme-dark.svg#gh-dark-mode-only" width="148" alt="Logotipo de VireoLumaTV con las iniciales VLTV">
+  <img src="assets/brand/approved-source.png" width="480" alt="VireoLumaTV Browser para Android TV">
 </p>
 
 <h1 align="center">VireoLumaTV</h1>
@@ -82,7 +81,7 @@ Compatible con **Android TV, Google TV y TV boxes con Android 7.0 (API 24) o sup
 
 <p align="center">
   <sub>Creado por <strong>ReinierTutoriales</strong>.<br>
-  VLTV son las iniciales de VireoLumaTV, utilizadas en su logotipo.</sub>
+  VireoLumaTV Browser para Android TV y Google TV.</sub>
 </p>
 
 <p align="center">

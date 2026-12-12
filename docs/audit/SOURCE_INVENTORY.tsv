@@ -588,8 +588,8 @@ app/src/test/java/com/reiniertutoriales/vireolumatv/webengine/webview/FileChoose
 app/src/test/java/com/reiniertutoriales/vireolumatv/webengine/webview/PrivilegedPageActionsTest.kt	PROPIO
 app/src/main/res/drawable/brand_banner_foreground.xml	REGENERADO
 app/src/main/res/drawable/brand_icon_foreground.xml	REGENERADO
-app/src/main/res/drawable/brand_logo.xml	REGENERADO
-app/src/main/res/drawable/brand_symbol.xml	REGENERADO
+app/src/main/res/drawable/brand_logo.xml	ELIMINADO
+app/src/main/res/drawable/brand_symbol.xml	ELIMINADO
 app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml	REGENERADO
 app/src/main/res/mipmap-anydpi-v26/tv_banner.xml	REGENERADO
 app/src/main/res/mipmap-anydpi/ic_launcher.xml	REGENERADO
@@ -597,10 +597,10 @@ app/src/main/res/mipmap-anydpi/tv_banner.xml	REGENERADO
 app/src/main/res/values/brand.xml	REGENERADO
 assets/brand/README.md	PROPIO
 assets/brand/approved-source.png	PROPIO
-assets/brand/logo.svg	PROPIO
+assets/brand/logo.svg	ELIMINADO
 scripts/generate-brand-assets.py	PROPIO
-assets/brand/logo-readme-light.svg	PROPIO
-assets/brand/logo-readme-dark.svg	PROPIO
+assets/brand/logo-readme-light.svg	ELIMINADO
+assets/brand/logo-readme-dark.svg	ELIMINADO
 app/src/main/java/com/reiniertutoriales/vireolumatv/activity/main/LocalNetworkPrompt.kt	PROPIO
 app/src/test/java/com/reiniertutoriales/vireolumatv/activity/main/LocalNetworkAccessTest.kt	PROPIO
 app/src/main/java/com/reiniertutoriales/vireolumatv/utils/OfflineGrace.kt	PROPIO
@@ -623,3 +623,8 @@ app/src/main/java/com/reiniertutoriales/vireolumatv/activity/main/cast/YouTubeCa
 app/src/test/java/com/reiniertutoriales/vireolumatv/activity/main/cast/LoungeProtocolTest.kt	PROPIO
 app/src/test/java/com/reiniertutoriales/vireolumatv/activity/main/cast/YouTubeCastReceiverTest.kt	PROPIO
 app/src/main/res/drawable-nodpi/home_youtube_icon.png	IDENTICO_BLOB
+scripts/BrandImages.java	PROPIO
+app/src/main/res/drawable-xxxhdpi/brand_logo.png	REGENERADO
+app/src/main/res/drawable-xxxhdpi/brand_symbol.png	REGENERADO
+app/src/main/res/drawable-xxxhdpi/brand_banner_pixels.png	REGENERADO
+app/src/main/res/drawable-xxxhdpi/brand_lockup.png	REGENERADO

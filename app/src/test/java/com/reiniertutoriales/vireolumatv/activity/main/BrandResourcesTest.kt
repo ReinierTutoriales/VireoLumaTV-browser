@@ -31,6 +31,27 @@ class BrandResourcesTest {
         assertEquals(90, banner.intrinsicHeight)
     }
 
+    @Test fun materialBrandPairsKeepReadableContrast() {
+        val app = RuntimeEnvironment.getApplication()
+        fun luminance(color: Int): Double {
+            fun channel(shift: Int): Double {
+                val value = (color shr shift and 255) / 255.0
+                return if (value <= 0.04045) value / 12.92 else Math.pow((value + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+        }
+        for ((foreground, background) in listOf(
+            R.color.brand_foreground to R.color.brand_on_primary,
+            R.color.brand_on_container to R.color.brand_container,
+            R.color.on_surface to R.color.background,
+            R.color.on_surface_variant to R.color.surface_high,
+        )) {
+            val a = luminance(app.getColor(foreground))
+            val b = luminance(app.getColor(background))
+            assertTrue((maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05) >= 4.5)
+        }
+    }
+
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(sdk = [26, 28, 33, 37])
     @Test fun adaptiveIconAndBannerRenderTheApprovedPalette() {
@@ -39,7 +60,6 @@ class BrandResourcesTest {
         val banner = app.getDrawable(R.mipmap.tv_banner)!!
         assertTrue(icon is AdaptiveIconDrawable)
         assertTrue(banner is AdaptiveIconDrawable)
-        val foreground = app.getColor(R.color.brand_foreground)
         val background = app.getColor(R.color.brand_background)
         fun render(name: String, drawable: Drawable, width: Int, height: Int) {
             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -48,7 +68,7 @@ class BrandResourcesTest {
                 drawable.draw(Canvas(bitmap))
                 val pixels = IntArray(width * height)
                 bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-                assertTrue("Visible mark in $name", pixels.count { it == foreground } > width * height / 100)
+                assertTrue("Visible mark in $name", pixels.count { (it shr 8 and 255) > 100 && (it and 255) > 100 && (it shr 16 and 255) < 40 } > width * height / 100)
                 assertTrue("Full-bleed backdrop in $name", pixels.count { it == background } > width * height / 100)
                 val output = File("build/reports/ui/brand-$name-api-${Build.VERSION.SDK_INT}.png")
                 output.parentFile!!.mkdirs()
@@ -58,5 +78,6 @@ class BrandResourcesTest {
         render("icon", icon, 320, 320)
         render("banner", banner, 640, 360)
         render("internal", app.getDrawable(R.drawable.brand_logo)!!, 320, 320)
+        render("about", app.getDrawable(R.drawable.brand_lockup)!!, 640, 276)
     }
 }

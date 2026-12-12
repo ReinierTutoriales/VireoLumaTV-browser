@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - master
+      - 'mantenimiento/**'
   pull_request:
   workflow_dispatch:
 
