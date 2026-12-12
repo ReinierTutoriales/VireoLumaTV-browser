@@ -12,9 +12,13 @@ import java.util.Locale
  */
 internal data class HomeShortcuts(val urls: List<String> = emptyList(), val youtubeHidden: Boolean = false,
                                   val order: List<String> = emptyList()) {
-    /** [items] in the saved order; keys never arranged keep their default place after the arranged ones. */
-    fun <T> arrange(items: List<T>, key: (T) -> String): List<T> =
-        items.sortedBy { item -> order.indexOf(key(item)).let { if (it < 0) Int.MAX_VALUE else it } }
+    /** Sort the new tile list in place, preserving default order for unranked tiles. */
+    fun <T> arrange(items: MutableList<T>, key: (T) -> String) {
+        if (order.isEmpty() || items.size < 2) return
+        val positions = HashMap<String, Int>(order.size)
+        order.forEachIndexed { index, id -> positions.putIfAbsent(id, index) }
+        items.sortBy { positions[key(it)] ?: Int.MAX_VALUE }
+    }
 
     companion object {
         const val MAX = 24

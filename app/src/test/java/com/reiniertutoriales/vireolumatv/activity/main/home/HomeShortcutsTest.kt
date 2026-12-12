@@ -60,10 +60,17 @@ class HomeShortcutsTest {
         val order = JSONArray().put("shortcut:b").put("youtube").put(5).put("shortcut:b").toString()
         val shortcuts = HomeShortcuts.read("[]", false, order)
         assertEquals(listOf("shortcut:b", "youtube"), shortcuts.order)
-        assertEquals(listOf("shortcut:b", "youtube", "favorite:a", "shortcut:c"),
-            shortcuts.arrange(listOf("youtube", "favorite:a", "shortcut:b", "shortcut:c")) { it })
+        val items = mutableListOf("youtube", "favorite:a", "shortcut:b", "shortcut:c")
+        shortcuts.arrange(items) { it }
+        assertEquals(listOf("shortcut:b", "youtube", "favorite:a", "shortcut:c"), items)
         assertEquals(emptyList<String>(), HomeShortcuts.read("[]", false, "[broken").order)
         assertEquals(emptyList<String>(), HomeShortcuts.read("[]", false, null).order)
+    }
+
+    @Test fun defaultOrderRequiresNoKeyLookups() {
+        val items = mutableListOf("youtube", "favorite:a")
+        HomeShortcuts().arrange(items) { error("Unexpected key lookup") }
+        assertEquals(listOf("youtube", "favorite:a"), items)
     }
 
     private val JSONObjectNull = org.json.JSONObject.NULL

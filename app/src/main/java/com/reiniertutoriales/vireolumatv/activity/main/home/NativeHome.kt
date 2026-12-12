@@ -316,15 +316,16 @@ internal class NativeHome(private val browser: MainActivity, private val host: F
 
     private fun render() {
         val active = loaded && !busy
-        val movable = mutableListOf<Tile>()
-        if (!shortcuts.youtubeHidden || editing) movable += Tile("youtube", browser.getString(R.string.home_video_brand), HomeShortcuts.YOUTUBE,
+        val items = ArrayList<Tile>(favorites.size + shortcuts.urls.size + 3)
+        if (!shortcuts.youtubeHidden || editing) items += Tile("youtube", browser.getString(R.string.home_video_brand), HomeShortcuts.YOUTUBE,
             TvSymbol.Video, !editing || active, hidden = shortcuts.youtubeHidden)
-        movable += favorites.map { it.copy(enabled = !editing || active) }
-        val used = favorites.mapNotNull { it.url }.toSet()
-        shortcuts.urls.filter { it !in used }.forEach { url ->
-            movable += Tile("shortcut:$url", label(url), url, TvSymbol.Globe, !editing || active)
+        favorites.mapTo(items) { it.copy(enabled = !editing || active) }
+        val used = favorites.mapNotNullTo(HashSet()) { it.url }
+        for (url in shortcuts.urls) {
+            if (url in used) continue
+            items += Tile("shortcut:$url", label(url), url, TvSymbol.Globe, !editing || active)
         }
-        val items = shortcuts.arrange(movable) { it.key }.toMutableList()
+        shortcuts.arrange(items) { it.key }
         items += Tile("add", browser.getString(R.string.home_add), icon = TvSymbol.Add, enabled = active)
         items += Tile("edit", browser.getString(if (editing) R.string.home_done else R.string.home_edit),
             icon = if (editing) TvSymbol.Done else TvSymbol.Edit, enabled = active, selected = editing)
