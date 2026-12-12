@@ -1,22 +1,25 @@
 # VireoLumaTV identity
 
-**VireoLumaTV is the official application and project name. VLTV is only its initials, used in the logo; it is not a separate brand or a replacement name.** Use VireoLumaTV in application labels, project descriptions and release titles. Keep VLTV unchanged when referring to the lettering in the logo.
+VireoLumaTV is the application and project name. The approved artwork combines the ring-and-V emblem, the VireoLumaTV Browser wordmark and the android tv pill.
 
-The approved identity uses the cyan ring-and-V emblem (`#00F8FC`), white `VireoLumaTV Browser` wordmark (`#FFFFFF`), and teal `android tv` pill (`#00696F`) on deep black (`#050708`).
+`approved-source.png` is the unchanged owner-supplied reference (1024 × 441 px; SHA-256 `7f7a4166828ad1d1c32cc252e2424817dd87b5be14831167cdb185d04c804772`). It remains outside the APK. Do not trace its contours or replace its gradients with flat fills.
 
-- `approved-source.png`: unchanged approved reference, retained outside the APK.
-- `logo.svg`: production master with flat sRGB paths (`emblem`, `pill`, `letters`) and no embedded font or bitmap, for scalable rendering.
-- `logo-readme-light.svg` / `logo-readme-dark.svg`: transparent, tightly framed variants for the public README (deep teal `#00838F` + `#B2EBF2` + `#0D131F` for light backgrounds; cyan `#00F8FC` + `#00696F` + `#FFFFFF` for dark backgrounds).
-- `python scripts/generate-brand-assets.py`: regenerate Android resources and README variants; `--check` detects drift and runs in CI.
+Run `python scripts/generate-brand-assets.py` with a JDK (21+) to export PNG resources. `--check` checks the source hash, dimensions, exported pixels and resource declarations. The JDK image APIs provide proportional bicubic resampling and lossless PNG encoding; there is no additional app dependency.
 
-Android 7 receives scalable legacy launcher resources (80 × 80 dp icon with 8 dp safe margins and 160 × 90 dp banner with 12 × 9 dp safe margins). Android 8+ receives adaptive foreground/background layers: the 108 × 108 dp launcher emblem remains inside the 66 dp circular safe region (64 × 64 dp, well within the 72 × 72 dp safe zone), and the 240 × 135 dp TV banner foreground centers the full lockup inside the 160 × 90 dp safe area (`136 × 72` dp). Android applies its own mask: no black corner pixels, pre-applied shadows or duplicate outlines are baked into the resources.
+- Legacy launcher: 80 × 80 dp; emblem height 64 dp.
+- Adaptive launcher: 108 × 108 dp layer; emblem fits inside the centered 66 dp safe circle.
+- Legacy TV banner: 160 × 90 dp; complete lockup with exterior black padding removed only at the canvas edges.
+- Adaptive banner: 240 × 135 dp layer; the same lockup centered in its 160 × 90 dp viewport.
+- About: complete artwork with its original aspect ratio.
+- In-app favicon: isolated emblem with a transparent black matte, preserving its appearance on black.
 
-The public README leads with the transparent logo, product benefits and download link; installation details stay expandable and the explanation of VLTV stays in the footer.
+PNG resources are tagged xxxhdpi; Android selects and scales them for lower densities. The largest exported image is 640 × 360 px; adaptive layers reuse the images through proportional insets. The launcher supplies its own mask. The superseded traced SVG and XML contours are removed.
 
-The small in-app favicon (`brand_symbol.xml`, 24 × 24 dp) and About/legacy launcher icon (`brand_logo.xml`, 80 × 80 dp) use the ring-and-V emblem; the TV banner uses the complete lockup. The app accent follows `@color/brand_foreground`. Black AMOLED surfaces and semantic shield/error colors retain their existing behavior.
+The native UI uses TV Material 3 color roles: cyan `#80DEEA` primary on black, `#00363A` on primary, `#004F55` primary container and `#B2EBF2` on container. These are UI colors; they do not recolor the artwork. Existing neutral surfaces, white focus outline and semantic shield colors are retained.
 
-Guidance consulted on 2026-11-11:
+Official guidance consulted 2026-12-11:
 - https://developer.android.com/design/ui/tv/guides/system/tv-app-icon-guidelines
-- https://developer.android.com/develop/ui/compose/system/icon_design_adaptive
+- https://developer.android.com/design/ui/tv/guides/styles/color-system
+- https://developer.android.com/design/ui/tv/guides/styles/focus-system
 
-The vector resources and generator ship with the source; the reference image does not ship in the application. No additional runtime library is used.
+Resource exports were inspected locally. Android rendering, minified builds and startup require CI on the exact commit; physical TV acceptance remains separate.

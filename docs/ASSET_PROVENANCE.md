@@ -5,9 +5,11 @@ with ChatGPT, without reference images. The original generation record has not
 been inspected here; this declaration does not establish exclusive rights or
 trademark clearance.
 
-The launcher, home page and TV banner use the VireoLumaTV identity. The banner was
-edited on October 1, 2026 and exported at 640 × 360 pixels. Retain the original
-outputs and applicable service terms with the artwork records.
+The current owner-supplied ring-and-V reference is `assets/brand/approved-source.png`.
+Its original pixels are retained; the resource generator exports proportional PNGs
+for the launcher, TV banner, About and home favicon. The earlier bird artwork and
+traced flat-color SVG are retired. Retain the original outputs and applicable
+service terms with the artwork records.
 
 Promotional screenshots must be captured from an actual released build. Historical
 screenshots removed from the current tree remain recoverable from Git and backups.

@@ -5,7 +5,8 @@ import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,8 +51,8 @@ class AboutPage(private val context: Context, private val scope: CoroutineScope,
     fun Content() = Column {
         val metrics = LocalChromeMetrics.current
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
-            Image(painterResource(R.drawable.brand_logo), contentDescription = null,
-                modifier = Modifier.size(metrics.control * 2))
+            Image(painterResource(R.drawable.brand_lockup), contentDescription = null,
+                modifier = Modifier.width(metrics.control * 6).aspectRatio(1024f / 441f))
             Column {
                 SettingsInfo(stringResource(R.string.app_name), sizeSp = 20)
                 SettingsInfo(stringResource(R.string.about_tagline))

@@ -12,7 +12,12 @@ fun VireoTvTheme(content: @Composable () -> Unit) {
     val black = colorResource(R.color.background)
     MaterialTheme(
         colorScheme = darkColorScheme(
+            primary = colorResource(R.color.brand_foreground),
+            onPrimary = colorResource(R.color.brand_on_primary),
+            primaryContainer = colorResource(R.color.brand_container),
+            onPrimaryContainer = colorResource(R.color.brand_on_container),
             background = black,
+            onBackground = colorResource(R.color.on_surface),
             surface = black,
             onSurface = colorResource(R.color.on_surface),
             surfaceVariant = colorResource(R.color.surface_variant),
