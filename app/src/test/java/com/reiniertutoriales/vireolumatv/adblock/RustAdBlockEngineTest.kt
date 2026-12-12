@@ -36,6 +36,16 @@ class RustAdBlockEngineTest {
 
     private fun ContentBlocker.decision(url: String, type: String) = check(Uri.parse(url), type, page)
 
+    @Test fun nativeAllowReturnsANullReference() {
+        assertTrue(RustAdblock.isAvailable)
+        val handle = RustAdblock.nativeCompile(arrayOf("||ads.example^"), booleanArrayOf(false), "[]")
+        assertNotEquals(0L, handle)
+        try {
+            assertNull(RustAdblock.nativeVerdict(handle, "https://cdn.example/app.js", page.toString(), "script", "GET"))
+            assertEquals("!", RustAdblock.nativeVerdict(handle, "https://ads.example/ad.js", page.toString(), "script", "GET"))
+        } finally { RustAdblock.nativeDestroy(handle) }
+    }
+
     @Test fun pingRuleLeavesOrdinaryPostsToTheSameUrlAlone() {
         val blocker = engine.compile("||audit.example^\$ping")!!
         val url = Uri.parse("https://audit.example/click")

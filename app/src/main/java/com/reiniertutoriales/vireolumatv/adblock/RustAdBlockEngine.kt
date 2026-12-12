@@ -58,7 +58,7 @@ private class RustContentBlocker(private var handle: Long) : ContentBlocker {
         val source = page.host?.lowercase(java.util.Locale.ROOT)?.trimEnd('.')
             ?.takeIf { it.isNotEmpty() }?.let { "https://$it/" } ?: page.toString()
         when (val answer = RustAdblock.nativeVerdict(handle, url.toString(), source, requestType(type), method)) {
-            "" -> AdVerdict.ALLOW
+            null -> AdVerdict.ALLOW
             BLOCK_ANSWER -> AdVerdict.BLOCK
             else -> AdVerdict.redirect(answer)
         }

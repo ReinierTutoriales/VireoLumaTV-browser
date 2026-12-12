@@ -488,7 +488,8 @@ pub extern "system" fn Java_com_reiniertutoriales_vireolumatv_adblock_RustAdbloc
                 Some(engine) => verdict(engine, &text(env, &url)?, &text(env, &source)?, &text(env, &kind)?, &text(env, &method)?),
                 None => String::new(),
             };
-            env.new_string(answer)
+            // Avoid allocating a Java String for every allowed cache miss.
+            if answer.is_empty() { Ok(JString::null()) } else { env.new_string(answer) }
         })
         .resolve::<ThrowRuntimeExAndDefault>()
 }
