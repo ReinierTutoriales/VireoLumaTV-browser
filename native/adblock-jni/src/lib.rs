@@ -550,7 +550,8 @@ pub extern "system" fn Java_com_reiniertutoriales_vireolumatv_adblock_RustAdbloc
         .with_env(|env| -> jni::errors::Result<JString<'caller>> {
             let (url, classes, ids) = (text(env, &url)?, text(env, &classes)?, text(env, &ids)?);
             let selectors = engine(handle).map_or_else(Vec::new, |engine| hidden_selectors(engine, &url, &classes, &ids));
-            env.new_string(serde_json::Value::from(selectors).to_string())
+            // Serialize the strings directly instead of allocating an intermediate JSON value tree.
+            env.new_string(serde_json::to_string(&selectors).expect("String arrays always serialize"))
         })
         .resolve::<ThrowRuntimeExAndDefault>()
 }
