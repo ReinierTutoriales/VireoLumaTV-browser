@@ -42,6 +42,14 @@ class AdblockRequestClassifierTest {
             mapOf("Accept" to "text/html;q=0.9, application/json")))
     }
 
+    @Test fun navigationRequiresTwoCompleteMimeTypes() {
+        fun request(accept: String) = classify("/asset.js", mapOf("Accept" to accept))
+        assertEquals("subdocument", request(" TEXT/HTML ;q=1, Application/XHTML+XML "))
+        assertEquals("script", request("text/htmlx,application/xhtml+xml"))
+        assertEquals("script", request("text/html,application/xhtml+xml-extra"))
+        assertEquals("script", request("text/html, ,application/xhtml+xml"))
+    }
+
     @Test fun destinationWinsOverUrlAndHeaderNamesAreCaseInsensitive() {
         assertEquals("script", classify("/ads.png", mapOf("sec-fetch-dest" to "script", "accept" to "image/webp")))
         assertEquals("subdocument", classify("/ads.js", mapOf("Sec-Fetch-Dest" to "iframe")))

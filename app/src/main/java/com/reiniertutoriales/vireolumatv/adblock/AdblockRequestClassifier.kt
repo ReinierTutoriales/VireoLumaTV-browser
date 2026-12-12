@@ -19,6 +19,15 @@ internal object AdblockRequestClassifier {
         return referer?.takeIf { (it.scheme == "https" || it.scheme == "http") && !it.host.isNullOrEmpty() }
     }
 
+    private fun String.matchesMimeAt(start: Int, mime: String): Boolean {
+        var index = start
+        while (index < length && this[index].isWhitespace()) index++
+        if (!regionMatches(index, mime, 0, mime.length, ignoreCase = true)) return false
+        index += mime.length
+        while (index < length && this[index].isWhitespace()) index++
+        return index == length || this[index] == ';' || this[index] == ','
+    }
+
     fun classify(url: Uri, headers: Map<String, String>, mainFrame: Boolean): String {
         if (mainFrame) return "document"
         fun header(name: String): String? = headers.entries.firstOrNull { it.key.equals(name, true) }?.value
@@ -36,17 +45,10 @@ internal object AdblockRequestClassifier {
         }
         // Navigation Accept overrides misleading URL extensions without token allocation.
         val acceptHeader = header("Accept")
-        if (destination.isNullOrBlank() && acceptHeader != null) {
-            val firstComma = acceptHeader.indexOf(',')
-            if (firstComma >= 0) {
-                val secondComma = acceptHeader.indexOf(',', firstComma + 1).let {
-                    if (it < 0) acceptHeader.length else it
-                }
-                val first = acceptHeader.substring(0, firstComma).substringBefore(';').trim()
-                val second = acceptHeader.substring(firstComma + 1, secondComma).substringBefore(';').trim()
-                if (first.equals("text/html", true) && second.equals("application/xhtml+xml", true)) {
-                    return "subdocument"
-                }
+        if (destination.isNullOrBlank() && acceptHeader != null && acceptHeader.matchesMimeAt(0, "text/html")) {
+            val comma = acceptHeader.indexOf(',')
+            if (comma >= 0 && acceptHeader.matchesMimeAt(comma + 1, "application/xhtml+xml")) {
+                return "subdocument"
             }
         }
         if (header("X-Requested-With").equals("XMLHttpRequest", true)) return "xhr"
