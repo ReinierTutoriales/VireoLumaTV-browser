@@ -1,3 +1,13 @@
+# VireoLumaTV 3.1.5
+
+Actualiza dependencias y herramientas de compilación a sus últimas versiones estables.
+
+- crate adblock: 0.13.6 -> 0.13.7
+- GitHub Action gradle/actions: v6.4.1 -> v6.5.0
+- Gradle wrapper: 9.9.3 -> 9.9.4
+
+Compatible con Android 7.0 o superior. El modo incógnito requiere Android 9 o superior. Instala el APK de tu arquitectura sobre la versión existente para conservar los datos.
+
 # VireoLumaTV 3.1.4
 
 Actualiza dependencias y herramientas de compilación a sus últimas versiones estables.
