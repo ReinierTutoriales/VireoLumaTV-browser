@@ -9,11 +9,15 @@ ANDROID = "http://schemas.android.com/apk/res/android"
 
 
 def generate():
-    bitmap = (f'<?xml version="1.0" encoding="utf-8"?>\n'
-              f'<bitmap xmlns:android="{ANDROID}" android:src="@drawable/brand_logo" '
-              'android:filter="true" android:gravity="fill"/>\n')
-    result = {"mipmap-anydpi/ic_launcher.xml": bitmap,
-              "mipmap-anydpi/tv_banner.xml": bitmap.replace("brand_logo", "brand_banner_pixels"),
+    def legacy(image, width, height):
+        return (f'<?xml version="1.0" encoding="utf-8"?>\n'
+                f'<layer-list xmlns:android="{ANDROID}">\n'
+                f'    <item android:width="{width}dp" android:height="{height}dp" android:gravity="fill">\n'
+                f'        <bitmap android:src="@drawable/{image}" android:filter="true" android:gravity="fill"/>\n'
+                '    </item>\n</layer-list>\n')
+
+    result = {"mipmap-anydpi/ic_launcher.xml": legacy("brand_logo", 80, 80),
+              "mipmap-anydpi/tv_banner.xml": legacy("brand_banner_pixels", 160, 90),
               "values/brand.xml": ('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
                   '    <color name="brand_background">#000000</color>\n'
                   '    <color name="brand_foreground">#80DEEA</color>\n'

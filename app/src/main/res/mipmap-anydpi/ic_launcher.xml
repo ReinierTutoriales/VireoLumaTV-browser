@@ -1,2 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<bitmap xmlns:android="http://schemas.android.com/apk/res/android" android:src="@drawable/brand_logo" android:filter="true" android:gravity="fill"/>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="80dp" android:height="80dp" android:gravity="fill">
+        <bitmap android:src="@drawable/brand_logo" android:filter="true" android:gravity="fill"/>
+    </item>
+</layer-list>
