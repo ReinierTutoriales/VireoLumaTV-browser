@@ -116,6 +116,23 @@ class AppMenuPanelTest {
 
     @OptIn(ExperimentalTestApi::class)
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun holdingOkShowsPressUntilReleaseWithoutMovingFocus() {
+        val picked = mutableListOf<AppMenuEntry>()
+        showMenu { picked += it }
+        val first = appMenuEntries().first()
+        val target = compose.onNodeWithTag(tag(first)).assertIsFocused()
+        fun surface() = target.captureToImage().let { image -> image.toPixelMap()[image.width / 2, 8] }
+        target.performKeyInput { keyDown(Key.DirectionCenter) }
+        assertEquals(TvControlColors.Pressed, surface())
+        assertTrue(picked.isEmpty())
+        target.performKeyInput { keyUp(Key.DirectionCenter) }
+        target.assertIsFocused()
+        assertEquals(TvControlColors.Focused, surface())
+        assertEquals(listOf(first), picked)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun hoverChangesTheSurfaceAndExitRestoresIt() {
         showMenu()
         val target = compose.onNodeWithTag(tag(AppMenuEntry.SETTINGS)).performScrollTo()

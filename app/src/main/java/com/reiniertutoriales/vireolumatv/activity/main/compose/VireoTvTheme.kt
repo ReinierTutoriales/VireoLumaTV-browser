@@ -21,6 +21,7 @@ fun VireoTvTheme(content: @Composable () -> Unit) {
             surface = black,
             onSurface = colorResource(R.color.on_surface),
             surfaceVariant = colorResource(R.color.surface_variant),
+            onSurfaceVariant = colorResource(R.color.on_surface_variant),
         ),
     ) { ProvideChromeMetrics(content) }
 }

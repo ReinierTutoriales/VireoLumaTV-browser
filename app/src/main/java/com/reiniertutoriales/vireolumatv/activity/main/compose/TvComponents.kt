@@ -8,6 +8,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,12 +77,15 @@ fun TvListRow(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val hovered by interaction.collectIsHoveredAsState()
+    val pressed by interaction.collectIsPressedAsState()
     val surface by animateColorAsState(
-        targetValue = if (selected && !focused) TvControlColors.Selected else TvControlColors.surface(focused, hovered),
+        targetValue = if (selected && !focused && !pressed) TvControlColors.Selected
+            else TvControlColors.surface(focused, hovered, pressed),
         label = "tv-row-surface",
     )
     val metrics = LocalChromeMetrics.current
     val content = if (enabled) MaterialTheme.colorScheme.onSurface else Color.Gray
+    val secondary = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else Color.Gray
     Row(
         modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = metrics.row)
             .background(surface, RowShape)
@@ -103,10 +107,10 @@ fun TvListRow(
         Column(Modifier.weight(1f)) {
             Text(title, color = content, fontSize = metrics.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!supporting.isNullOrEmpty()) {
-                Text(supporting, color = Color.Gray, fontSize = metrics.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(supporting, color = secondary, fontSize = metrics.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (!trailing.isNullOrEmpty()) Text(trailing, color = Color.Gray, fontSize = metrics.label, maxLines = 1)
+        if (!trailing.isNullOrEmpty()) Text(trailing, color = secondary, fontSize = metrics.label, maxLines = 1)
         trailingContent?.invoke()
     }
 }
@@ -117,8 +121,9 @@ fun TvTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val hovered by interaction.collectIsHoveredAsState()
+    val pressed by interaction.collectIsPressedAsState()
     val surface by animateColorAsState(
-        targetValue = TvControlColors.surface(focused, hovered),
+        targetValue = TvControlColors.surface(focused, hovered, pressed),
         label = "tv-button-surface",
     )
     val metrics = LocalChromeMetrics.current
@@ -163,7 +168,7 @@ fun TvTextField(
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (state.text.isEmpty()) Text(hint, color = Color.Gray, fontSize = metrics.body, maxLines = 1)
+                if (state.text.isEmpty()) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = metrics.body, maxLines = 1)
                 inner()
             }
     }

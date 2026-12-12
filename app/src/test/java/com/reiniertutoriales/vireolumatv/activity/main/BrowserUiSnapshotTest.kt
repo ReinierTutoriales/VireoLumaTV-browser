@@ -176,8 +176,10 @@ class BrowserUiSnapshotTest {
                 activity.resources.getResourceEntryName(surface),
                 ColorUtils.calculateContrast(color(content), color(surface)) >= 4.5)
         }
-        assertTrue("Secondary text contrast", ColorUtils.calculateContrast(
-            color(R.color.on_surface_variant), color(R.color.surface)) >= 4.5)
+        for (surface in surfaces) {
+            assertTrue("Secondary text contrast on ${surface.toUInt().toString(16)}",
+                ColorUtils.calculateContrast(color(R.color.on_surface_variant), surface) >= 4.5)
+        }
         assertTrue("Focus is visible against the controls' surroundings", ColorUtils.calculateContrast(
             TvControlColors.BorderFocused.toArgb(), color(R.color.surface_variant)) >= 3.0)
         File("build/reports/ui/browser-states-$name.png").outputStream().use {
