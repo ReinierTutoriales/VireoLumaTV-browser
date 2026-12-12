@@ -28,11 +28,17 @@ internal object AdblockRequestClassifier {
         return index == length || this[index] == ';' || this[index] == ','
     }
 
-    fun classify(url: Uri, headers: Map<String, String>, mainFrame: Boolean): String {
+    fun classify(url: Uri, headers: Map<String, String>, mainFrame: Boolean, method: String = "GET"): String {
         if (mainFrame) return "document"
         fun header(name: String): String? = headers.entries.firstOrNull { it.key.equals(name, true) }?.value
         // Explicit destination takes precedence; avoid parsing Accept on the common path.
         val destination = header("Sec-Fetch-Dest")
+        // An HTML hyperlink audit is a POST with Ping-To and text/ping. A generic
+        // empty destination alone also covers fetch and XHR, so it cannot identify a ping.
+        if (method.equals("POST", true) && (destination.isNullOrBlank() || destination.equals("empty", true)) &&
+            header("Content-Type")?.substringBefore(';')?.trim().equals("text/ping", true) &&
+            !header("Ping-To").isNullOrBlank()
+        ) return "ping"
         when (destination?.lowercase(Locale.ROOT)) {
             "document", "iframe", "frame" -> return "subdocument"
             "script", "worker", "sharedworker", "serviceworker" -> return "script"

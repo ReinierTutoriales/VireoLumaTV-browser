@@ -51,8 +51,9 @@ internal class ServiceWorkerFilter(context: Context, private val policy: () -> P
         val headers = request.requestHeaders.orEmpty()
         val site = AdblockRequestClassifier.serviceWorkerContext(headers) ?: return null
         if (!rules.blocksAds(site)) return null
-        val type = AdblockRequestClassifier.classify(url, headers, mainFrame = false)
-        val verdict = rules.verdict(url, type, site, request.method ?: "GET")
+        val method = request.method ?: "GET"
+        val type = AdblockRequestClassifier.classify(url, headers, mainFrame = false, method = method)
+        val verdict = rules.verdict(url, type, site, method)
         if (!verdict.blocked) return null
         verdict.redirect?.let { BlockedResponses.dataUrl(it, headers) }?.let { return it }
         return AdblockSurrogates.responseFor(appContext, url, headers) ?: BlockedResponses.blocked()

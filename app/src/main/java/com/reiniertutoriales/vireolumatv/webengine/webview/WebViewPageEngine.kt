@@ -249,12 +249,18 @@ class WebViewPageEngine(val tab: BrowserTab) : PageEngine {
     }
 
     /** The request classified once and matched once (or found in the decision cache). */
-    internal fun adVerdict(request: WebResourceRequest, page: Uri): AdVerdict = window?.adVerdict(
-        request.url,
-        AdblockRequestClassifier.classify(request.url, request.requestHeaders, request.isForMainFrame),
-        AdblockRequestClassifier.pageContext(request.url, page, request.isForMainFrame),
-        request.method ?: "GET",
-    ) ?: AdVerdict.ALLOW
+    internal fun adVerdict(request: WebResourceRequest, page: Uri): AdVerdict {
+        val target = window ?: return AdVerdict.ALLOW
+        val url = request.url
+        val mainFrame = request.isForMainFrame
+        val method = request.method ?: "GET"
+        return target.adVerdict(
+            url,
+            AdblockRequestClassifier.classify(url, request.requestHeaders, mainFrame, method),
+            AdblockRequestClassifier.pageContext(url, page, mainFrame),
+            method,
+        )
+    }
 
     internal fun onCreateWindow(dialog: Boolean, userGesture: Boolean): BrowserWebView? =
         window?.createWindow(dialog, userGesture) as? BrowserWebView

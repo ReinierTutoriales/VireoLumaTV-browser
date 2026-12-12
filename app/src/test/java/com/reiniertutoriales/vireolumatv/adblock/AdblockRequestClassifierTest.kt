@@ -62,6 +62,21 @@ class AdblockRequestClassifierTest {
         assertEquals("image", classify("/icon", mapOf("accept" to "image/avif,image/webp,*/*;q=0.8")))
     }
 
+    @Test fun hyperlinkAuditRequiresPostAndBothPingHeaders() {
+        val url = Uri.parse("https://example.test/click")
+        val headers = mapOf("sec-fetch-dest" to "empty", "PING-TO" to "https://target.test/",
+            "content-type" to "Text/Ping; charset=utf-8")
+        fun type(h: Map<String, String>, method: String = "POST", main: Boolean = false) =
+            AdblockRequestClassifier.classify(url, h, main, method)
+        assertEquals("ping", type(headers))
+        assertEquals("ping", type(headers - "sec-fetch-dest"))
+        assertEquals("xhr", type(headers - "PING-TO"))
+        assertEquals("xhr", type(headers - "content-type"))
+        assertEquals("xhr", type(headers, "GET"))
+        assertEquals("document", type(headers, main = true))
+        assertEquals("script", type(headers + ("sec-fetch-dest" to "script")))
+    }
+
     @Test fun extensionlessJsonRequestsUseXhrRulesWithoutGuessingForMixedAccept() {
         assertEquals("xhr", classify("/youtubei/v1/player", mapOf("Accept" to "application/json")))
         assertEquals("xhr", classify("/api/ads", mapOf("accept" to "application/problem+json")))

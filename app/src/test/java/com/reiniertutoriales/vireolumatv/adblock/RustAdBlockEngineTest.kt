@@ -36,6 +36,15 @@ class RustAdBlockEngineTest {
 
     private fun ContentBlocker.decision(url: String, type: String) = check(Uri.parse(url), type, page)
 
+    @Test fun pingRuleLeavesOrdinaryPostsToTheSameUrlAlone() {
+        val blocker = engine.compile("||audit.example^\$ping")!!
+        val url = Uri.parse("https://audit.example/click")
+        try {
+            assertTrue(blocker.verdict(url, "ping", page, "POST").blocked)
+            assertFalse(blocker.verdict(url, "xhr", page, "POST").blocked)
+        } finally { blocker.release() }
+    }
+
     @Test fun shouldBlockMatchesCheckForSiteContextAndAfterRelease() {
         val blocker = engine.compile("||tracker.example^\\$3p")!!
         val target = Uri.parse("https://tracker.example/pixel.gif")
