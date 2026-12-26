@@ -101,10 +101,14 @@ class AdblockRequestClassifierTest {
         }
     }
 
-    @Test fun navigationUsesItsOwnHostWhileSubresourcesUseTheContainingPage() {
+    @Test fun navigationUsesItsOwnHostWhileSubresourcesUseTheFrameThatMadeThem() {
         val destination = Uri.parse("https://new-page.test/")
         val previousPage = Uri.parse("https://old-page.test/")
-        assertEquals(destination, AdblockRequestClassifier.pageContext(destination, previousPage, true))
-        assertEquals(previousPage, AdblockRequestClassifier.pageContext(destination, previousPage, false))
+        assertEquals(destination, AdblockRequestClassifier.pageContext(destination, previousPage, true, mapOf("Referer" to "https://other.test/")))
+        // An embedded player's requests carry the player's origin, whatever page embeds it.
+        assertEquals(Uri.parse("https://player.test/"),
+            AdblockRequestClassifier.pageContext(destination, previousPage, false, mapOf("referer" to "https://player.test/")))
+        for (headers in listOf(emptyMap(), mapOf("Referer" to ""), mapOf("Referer" to "about:blank"), mapOf("Referer" to "android-app://tv")))
+            assertEquals(previousPage, AdblockRequestClassifier.pageContext(destination, previousPage, false, headers))
     }
 }

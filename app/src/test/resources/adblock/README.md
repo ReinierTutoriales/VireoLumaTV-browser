@@ -15,7 +15,7 @@ The Rust integration test rejects DAT v6, v8, v9 and v10 and round-trips DAT v11
 SHA-256: `7de5ac14e70c1add61c1d34a17151831e8795625f272f7b5092f5b22007edc30`.
 
 `0.13.9.dat` contains the same test rule in DAT v9, exported with the lockfile
-from `693f2886`. The Android test wraps it in VIRO2 to exercise offline recovery.
+from `693f2886`. The Android test wraps it in VIRO3 to exercise offline recovery.
 
 SHA-256: `fdf9a3910522416cf1d783282f1959c25901ac0186af88ab2b1b11191c285219`.
 

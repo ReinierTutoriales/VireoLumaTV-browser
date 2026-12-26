@@ -5,6 +5,7 @@ import android.webkit.WebView
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import org.json.JSONObject
 
 /** Small origin-scoped content layer; native URL filtering remains independent. */
 internal class YouTubeAdblockController(private val view: WebView) {
@@ -48,6 +49,10 @@ internal class YouTubeAdblockController(private val view: WebView) {
 
     companion object {
         @Volatile private var source: String? = null
+
+        /** Page filters without the lists' scriptlets: only the built-in YouTube filter stays active. */
+        internal fun withoutScriptlets(filters: String): String =
+            if (filters.isEmpty()) filters else JSONObject(filters).apply { remove("script") }.toString()
 
         internal fun isYouTube(url: String?): Boolean {
             val uri = url?.let(Uri::parse) ?: return false

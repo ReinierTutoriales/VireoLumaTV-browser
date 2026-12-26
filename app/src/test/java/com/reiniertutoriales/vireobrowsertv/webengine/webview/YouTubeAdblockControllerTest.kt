@@ -26,6 +26,16 @@ class YouTubeAdblockControllerTest {
         assertFalse(YouTubeAdblockController.isYouTube(null))
     }
 
+    @Test fun withoutListRulesOnlyTheScriptletsAreRemoved() {
+        val filters = org.json.JSONObject(YouTubeAdblockController.withoutScriptlets(
+            """{"hide":["#ad"],"procedural":[],"script":"x","generichide":true}"""))
+        assertFalse(filters.has("script"))
+        assertEquals("#ad", filters.getJSONArray("hide").getString(0))
+        assertTrue(filters.getBoolean("generichide"))
+        assertEquals("""{"pending":true}""", YouTubeAdblockController.withoutScriptlets("""{"pending":true}"""))
+        assertEquals("", YouTubeAdblockController.withoutScriptlets(""))
+    }
+
     @Test fun repeatedSetEnabledDoesNotReevaluateScriptOnSameState() {
         val evaluated = mutableListOf<String>()
         var currentUrl: String? = "https://www.youtube.com/watch?v=abc"

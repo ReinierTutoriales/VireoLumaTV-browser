@@ -211,6 +211,20 @@ function page(filters, host = 'stream.example', setup = '') {
         assert.equal(window.open('https://allowed.example/path', '_self'), null);
     `, c);
 
+    // Trusted Types (YouTube): a script's text is only accepted from a policy.
+    c = page({ script: call('replace-node-text', 'script', 'showAds', 'skipAds') }, 'www.youtube.com', `
+        class TrustedScript { constructor(text) { this.text = text; } }
+        window.trustedTypes = { getPropertyType() { return 'TrustedScript'; },
+            createPolicy(name, rules) { return { createScript(text) { return new TrustedScript(rules.createScript(text)); } }; } };
+    `);
+    vm.runInContext(`
+        var written = 'showAds()';
+        var strict = { nodeName: 'SCRIPT', get textContent() { return written; }, set textContent(v) {
+            if (!(v instanceof TrustedScript)) throw new TypeError('requires TrustedScript'); written = v.text; } };
+        observers[0].fn([{ addedNodes: [strict] }]);
+        assert.equal(written, 'skipAds()');
+    `, c);
+
     // Network stubs and JSON pruning.
     c = page({ script: call('no-fetch-if', 'url:/ads/ method:POST mode:no-cors', 'length:10') +
         call('no-fetch-if', 'url:/vast/', 'war:noop-vast3.xml') +
@@ -231,6 +245,40 @@ function page(filters, host = 'stream.example', setup = '') {
         assert.equal(parsed.playerAds, undefined);
         assert.equal(parsed.video.id, 'x');
     `, c);
+
+    // uBO "[-]" drops whole array items and "{-}" whole properties; other items stay.
+    c = page({ script: call('json-prune', 'entries.[-].command.ad.isAd') + call('json-prune', 'units.{-}.promo.id') +
+        call('json-prune', 'title', 'guard.[-].flag') });
+    vm.runInContext(`
+        var feed = JSON.parse('{"entries":[{"command":{"ad":{"isAd":true}}},{"command":{"id":1}},null,{"command":{"ad":{"isAd":true}}},{"command":{"id":2}}]}');
+        assert.equal(JSON.stringify(feed), '{"entries":[{"command":{"id":1}},null,{"command":{"id":2}}]}');
+        var units = JSON.parse('{"units":{"a":{"promo":{"id":7}},"b":{"story":1}}}');
+        assert.equal(JSON.stringify(units), '{"units":{"b":{"story":1}}}');
+        assert.equal(JSON.stringify(JSON.parse('{"units":[{"promo":{"id":7}}]}')), '{"units":[{"promo":{"id":7}}]}');
+        // A required path only tests; it never removes what it matched.
+        assert.equal(JSON.stringify(JSON.parse('{"title":"x","guard":[{"flag":1}]}')), '{"guard":[{"flag":1}]}');
+        assert.equal(JSON.stringify(JSON.parse('{"title":"x","guard":[{}]}')), '{"title":"x","guard":[{}]}');
+    `, c);
+
+    // json-prune wraps JSON.parse; the response text must still lose the ads (other readers get it raw).
+    // The rules may also arrive on a retry, after another script wrapped JSON.parse.
+    for (const cold of [false, true]) {
+        c = page({ script: call('json-prune', 'adSlots') +
+            call('json-prune-fetch-response', 'adSlots', '', 'propsToMatch', '/player') }, 'stream.example', `
+            Response = class { constructor(body) { this.body = body; this.headers = { get() { return null; } }; }
+                clone() { return this; } text() { return Promise.resolve(this.body); } json() { return this.text().then(JSON.parse); } };
+            window.fetch = function () { return Promise.resolve(new Response('{"adSlots":[1],"video":1}')); };
+            if (${cold}) {
+                var rules = VireoBrowserTVApp.pageFilters, reads = 0;
+                VireoBrowserTVApp.pageFilters = function (url) { return reads++ ? rules(url) : '{"pending":true}'; };
+            }
+        `);
+        if (cold) {
+            vm.runInContext(`var native = JSON.parse; JSON.parse = function (t) { var v = native(t); if (v) delete v.adSlots; return v; };`, c);
+            c.flush();
+        }
+        assert.equal(await vm.runInContext(`fetch('https://x.example/player').then(function (r) { return r.text(); })`, c), '{"video":1}');
+    }
 
     // remove-node-text acts on scripts added later and honours excludes; addEventListener-defuser honours elements.
     c = page({ script: call('remove-node-text', 'script', 'adsbygoogle', 'excludes', 'self.__next') +
@@ -259,11 +307,14 @@ function page(filters, host = 'stream.example', setup = '') {
         assert.equal(localStorage.items.adblock_seen, 'true');
     `, c);
 
-    // Unknown scriptlets are ignored; YouTube keeps only element hiding (own dedicated filter).
-    c = page({ hide: ['ytd-ad-slot-renderer'], script: call('trusted-replace-xhr-response', 'a', 'b') + call('set-constant', 'ytAds', 'false') }, 'www.youtube.com');
+    // YouTube runs the list scriptlets too, but not the generic class and id survey.
+    c = page({ hide: ['ytd-ad-slot-renderer'], script: call('trusted-replace-xhr-response', 'a', 'b') + call('set-constant', 'ytAds', 'false') }, 'www.youtube.com',
+        'var surveyed = 0; VireoBrowserTVApp.hiddenSelectors = function () { surveyed++; return "[]"; };');
     vm.runInContext(`
         assert.equal(document.adoptedStyleSheets.length, 1);
-        assert.equal(typeof window.ytAds, 'undefined');
+        assert.equal(window.ytAds, false);
+        assert.equal(surveyed, 0);
+        assert.equal(typeof window.__ready, 'undefined');
     `, c);
 
     // A mutation burst must scan a queued subtree once, including nested attribute changes.
@@ -692,5 +743,5 @@ function page(filters, host = 'stream.example', setup = '') {
     vm.runInContext(source, c);
     vm.runInContext(`assert.equal(document.adoptedStyleSheets.length, 1);`, c);
 
-    console.log('Page filters passed: trusted values/storage/arguments, constructed stylesheet, procedural/action filters, media report, DOM bypass, toString masking, json-edit queries/responses/JSONL, inbound/setter edits, outbound text, navigation, clipboard, multiup, hidden markers, set-constant, aopr/acs/aopw, timers, listeners, nowoif, noeval-if, no-fetch-if, json-prune, rmnt, cookies/storage, YouTube exclusion');
+    console.log('Page filters passed: trusted values/storage/arguments, constructed stylesheet, procedural/action filters, media report, DOM bypass, toString masking, json-edit queries/responses/JSONL, inbound/setter edits, outbound text, navigation, clipboard, multiup, hidden markers, set-constant, aopr/acs/aopw, timers, listeners, nowoif, noeval-if, no-fetch-if, json-prune, rmnt, cookies/storage, YouTube list scriptlets');
 })().catch((error) => { console.error(error); process.exit(1); });

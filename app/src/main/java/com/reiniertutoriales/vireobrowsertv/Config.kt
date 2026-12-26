@@ -24,6 +24,8 @@ class Config(val prefs: SharedPreferences) {
     var allowAutoplayMedia by flag("allow_autoplay_media", false)
     var darkenPages by flag("webview_use_algorithmic_darkening_with_dark_ui_mode", true)
     var pageDebugging by flag("web_engine_debug", false)
+    /** Scriptlets that the filter lists carry for YouTube; the built-in YouTube filter does not depend on it. */
+    var youtubeListRules by flag("youtube_list_rules", true)
     var youtubeCastEnabled by flag("youtube_cast_enabled", false)
     var dlnaRendererEnabled by flag("dlna_renderer_enabled", false)
 

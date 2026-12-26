@@ -61,6 +61,7 @@ class GeneralPage(
     private var homeUrl by mutableStateOf(browserSettings.homePage)
     private var listUrl by mutableStateOf(config.blockListUrl.value)
     private var adBlock by mutableStateOf(config.adBlockEnabled)
+    private var youtubeRules by mutableStateOf(config.youtubeListRules)
     private var darken by mutableStateOf(config.darkenPages)
     private var autoplay by mutableStateOf(config.allowAutoplayMedia)
     private var youtubeCast by mutableStateOf(config.youtubeCastEnabled)
@@ -124,6 +125,10 @@ class GeneralPage(
             Section(index, GeneralSection.Protection) {
                 SettingsToggle(R.string.blocker_toggle, "llAdblock", adBlock, ::setAdblockEnabled)
                 if (adBlock) {
+                    SettingsToggle(R.string.blocker_youtube_rules, "llYouTubeListRules", youtubeRules) {
+                        youtubeRules = it
+                        config.youtubeListRules = it
+                    }
                     BlockerStatus()
                     // Stays in place while busy so focus does not move; a second press is ignored.
                     TvListRow(stringResource(R.string.blocker_update_lists), symbol = TvSymbol.Refresh,

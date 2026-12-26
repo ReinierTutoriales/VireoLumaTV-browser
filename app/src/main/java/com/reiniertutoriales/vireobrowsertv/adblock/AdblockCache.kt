@@ -11,8 +11,9 @@ internal object AdblockCache {
      * container with the `$to=`/`$denyallow=` rules; v6: option-only $popup rules and template
      * resources no longer count as redirect targets. v7: mixed document/popup rules keep the document portion.
      * v8: `$popup` rules are matched by the main engine (adblock-rust 0.14 popup type).
+     * v9: generic `#@#` exceptions, ignored options and unmatched scriptlet quotes are applied.
      */
-    const val REVISION = "v8"
+    const val REVISION = "v9"
 
     const val MAX_LIST_CHARS = 8 * 1024 * 1024
     const val MAX_GENERATION_CHARS = 16 * 1024 * 1024

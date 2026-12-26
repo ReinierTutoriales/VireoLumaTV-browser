@@ -390,8 +390,13 @@ Las mutaciones cosméticas se agrupan por elemento y subárbol para evitar recor
 repetidamente el mismo árbol dentro del lote de 250 ms. Se conservan las clases,
 IDs, scriptlets, el límite existente de nombres y las posteriores mutaciones.
 La prueba sintética de 100 avisos reduce 100 recorridos de ese subárbol a uno;
-no es una medición de FPS, memoria ni tiempo en TV. YouTube móvil conserva su
-filtro dedicado, fuera de esta ruta de ocultación genérica.
+no es una medición de FPS, memoria ni tiempo en TV. YouTube conserva su filtro
+dedicado, fuera de esta ruta de ocultación genérica, y aplica además los scriptlets
+de las listas (2026-12-26): así un cambio de YouTube se corrige sin publicar un APK.
+Ajustes permite desactivar solo esos scriptlets; el filtro dedicado sigue activo.
+`page_filters.js` se registra antes que `youtube_adblock.js`, que envuelve las
+funciones JSON. Pruebas: `scripts/test-page-filters.cjs`,
+`scripts/test-youtube-adblock.cjs`, `YouTubeAdblockControllerTest`, `MainSettingsFocusTest`.
 
 Guías oficiales: https://developer.android.com/topic/architecture/data-layer/offline-first
 (local antes de red) y https://developer.android.com/topic/performance/threads
@@ -419,6 +424,9 @@ reales pendiente; no añadir timers, precargas o cambios de límites por intuici
   `scripts/test-webview-controls.cjs`.
 - Los archivos cebo de `adblockanalytics.com` se cargan: no son anuncios y bloquearlos delata al
   navegador. Prueba: `AdblockDecisionCacheTest`.
+- Las reglas de un reproductor incrustado se aplican a las peticiones de su propio iframe, y las
+  excepciones genéricas `#@#` de las listas dejan visibles los elementos cebo. Pruebas:
+  `AdblockRequestClassifierTest`, `RustAdBlockEngineTest` y las pruebas Rust del puente.
 - Un fallo de red o del servidor no cambia la pantalla que conocen los teléfonos vinculados; sus
   órdenes solo llegan a la pestaña del envío, y una pausa durante la carga se respeta. Pruebas:
   `LoungeSessionTest`, `YouTubeCastReceiverTest`, `DlnaPlayerDialogTest`.

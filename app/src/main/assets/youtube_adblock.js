@@ -59,7 +59,7 @@
             return parsed.protocol === 'https:' &&
                 (h === 'youtube.com' || h.endsWith('.youtube.com') ||
                  h === 'youtube-nocookie.com' || h.endsWith('.youtube-nocookie.com')) &&
-                parsed.pathname === '/youtubei/v1/player';
+                /^\/youtubei\/v1\/(?:player|get_watch)$/.test(parsed.pathname);
         } catch (_) { return false; }
     }
     // A Proxy keeps the native name, length and "[native code]" text of what it replaces.

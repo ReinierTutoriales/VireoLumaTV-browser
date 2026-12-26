@@ -69,6 +69,13 @@ function page(host = 'www.youtube.com', protocol = 'https:') {
             assert.equal(originalParse(ytplayer.config.args.player_response).adPlacements, undefined);
             assert.equal((await new Response(endpoint, payload()).json()).playerAds, undefined);
             assert.equal(originalParse(await new Response(endpoint, payload()).text()).adSlots, undefined);
+            // get_watch wraps the player response in an array; the lists clean it with $replace, which WebView lacks.
+            var watch = 'https://www.youtube.com/youtubei/v1/get_watch?key=abc';
+            var watched = (await new Response(watch, [{playerResponse: payload()}, {contents: 1}]).json());
+            assert.equal(watched[0].playerResponse.adPlacements, undefined);
+            assert.equal(watched[0].playerResponse.videoDetails.videoId, 'one');
+            assert.equal(watched[1].contents, 1);
+            assert.equal(originalParse(await new Response(watch, [{playerResponse: payload()}]).text())[0].playerResponse.adSlots, undefined);
             var other = 'https://www.youtube.com/youtubei/v1/browse';
             assert.equal((await new Response(other, payload()).json()).playerAds.length, 1);
             assert.equal(originalParse(await new Response('https://other.test/youtubei/v1/player', payload()).text()).adSlots.length, 1);

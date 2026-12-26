@@ -202,8 +202,10 @@ open class BrowserWebView(context: Context, internal val engine: WebViewPageEngi
         this.permissions.onAndroidPermissionsResult(permissions, grantResults, typeGeo, generation)
 
     fun onBlockerToggled(adblockEnabled: Boolean) {
-        youtubeAdblock.setEnabled(adblockEnabled)
+        // Document-start scripts run in this order: list scriptlets need the native JSON functions,
+        // which the YouTube filter wraps.
         adblockPage.setEnabled(adblockEnabled)
+        youtubeAdblock.setEnabled(adblockEnabled)
     }
 
     internal fun dismissAuthPrompt() = pageClient.dismissAuthPrompt()

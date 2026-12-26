@@ -5,11 +5,13 @@
 // resource templates, so nothing here uses eval() and page CSP cannot block it. The scriptlets
 // below are written for VireoBrowserTV from the behaviour documented in the uBlock Origin wiki
 // ("Resources Library"); they accept the same names and arguments as the filter lists.
-(function applyPageFilters(attempt, bridge) {
+(function applyPageFilters(attempt, bridge, json) {
     'use strict';
     // Capture the browser's bridge and remove it from the page's global scope, so page scripts can
     // neither detect the browser by it nor query the filter engine. Retries reuse the capture.
     bridge = bridge || window.VireoBrowserTVApp;
+    // Native JSON functions, before the page or a scriptlet can wrap them. Retries reuse them too.
+    json = json || { parse: JSON.parse, stringify: JSON.stringify };
     try { delete window.VireoBrowserTVApp; } catch (_) {}
     if (window.__vireoPageFilters || window.__vireoPageFiltersWaiting) return;
     if (window.VireoDownload) mark('VireoDownload', window.VireoDownload);
@@ -49,14 +51,13 @@
             mark('__vireoPageFiltersWaiting', true);
             setTimeout(function () {
                 mark('__vireoPageFiltersWaiting', false);
-                applyPageFilters(attempt + 1, bridge);
+                applyPageFilters(attempt + 1, bridge, json);
             }, Math.min(100 * Math.pow(2, attempt), 5000));
         }
         return;
     }
     mark('__vireoPageFilters', true);
-    // Native JSON functions, before the page or a scriptlet can wrap them.
-    var parseJson = JSON.parse, stringifyJson = JSON.stringify;
+    var parseJson = json.parse, stringifyJson = json.stringify;
     var Reflect_ = window.Reflect, Proxy_ = window.Proxy;
     var defineProperty = Object.defineProperty, getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
     var magic = 'vireo' + Math.floor(Math.random() * 1e9).toString(36);
@@ -448,6 +449,20 @@
         });
     };
 
+    // Pages that enforce Trusted Types (YouTube) reject a plain string as a script's text.
+    var scriptPolicy = null;
+    function setNodeText(node, text) {
+        var types = window.trustedTypes;
+        if (String(node.nodeName).toLowerCase() === 'script' && types && typeof types.getPropertyType === 'function' &&
+            types.getPropertyType('script', 'textContent') === 'TrustedScript') {
+            try {
+                scriptPolicy = scriptPolicy || types.createPolicy(magic, { createScript: function (s) { return s; } });
+                text = scriptPolicy.createScript(text);
+            } catch (_) {} // The page's CSP names its allowed policies: the plain text may still be accepted.
+        }
+        try { node.textContent = text; } catch (_) {}
+    }
+
     function nodeTextRewriter(nodeName, pattern, replacement, extra) {
         var name = String(nodeName || '').toLowerCase();
         if (!name) return;
@@ -460,7 +475,7 @@
             if (String(node.nodeName || '').toLowerCase() === name) {
                 var text = node.textContent;
                 if (text && (!includes || includes.test(text)) && !(excludes && excludes.test(text)) && re.test(text)) {
-                    node.textContent = replacement === null ? '' : text.replace(global, replacement);
+                    setNodeText(node, replacement === null ? '' : text.replace(global, replacement));
                 }
             }
             if (typeof node.querySelectorAll === 'function') {
@@ -615,22 +630,33 @@
     /** Dot paths with "[]" or "*" for any array element / property. */
     function walkPath(root, path, remove) {
         var parts = path.split('.');
-        function walk(node, index) {
+        function walk(node, index, remove) {
             if (node === null || typeof node !== 'object') return false;
             var key = parts[index], last = index === parts.length - 1, found = false;
+            // uBO "[-]" and "{-}": remove each array item or property that contains the rest of the path.
+            if (key === '[-]' || key === '{-}') {
+                if (last || (key === '[-]') !== Array.isArray(node)) return false;
+                Object.keys(node).reverse().forEach(function (name) {
+                    if (!walk(node[name], index + 1, false)) return;
+                    found = true;
+                    if (!remove) return;
+                    if (key === '[-]') node.splice(name, 1); else delete node[name];
+                });
+                return found;
+            }
             if (key === '[]' || key === '*') {
                 var keys = Object.keys(node);
                 for (var i = 0; i < keys.length; i++) {
                     if (last) { found = true; if (remove) delete node[keys[i]]; }
-                    else if (walk(node[keys[i]], index + 1)) found = true;
+                    else if (walk(node[keys[i]], index + 1, remove)) found = true;
                 }
                 return found;
             }
             if (!Object.prototype.hasOwnProperty.call(node, key)) return false;
             if (last) { if (remove) delete node[key]; return true; }
-            return walk(node[key], index + 1);
+            return walk(node[key], index + 1, remove);
         }
-        return walk(root, 0);
+        return walk(root, 0, remove);
     }
 
     function pruner(prunePaths, requiredPaths) {
@@ -823,8 +849,8 @@
             var out;
             if (typeof raw === 'string') out = rewrite(xhrRewriters, details, raw);
             else if (raw !== null && typeof raw === 'object' && xhr.responseType === 'json') {
-                var text = rewrite(xhrRewriters, details, JSON.stringify(raw));
-                try { out = text === null ? null : JSON.parse(text); } catch (_) { out = null; }
+                var text = rewrite(xhrRewriters, details, stringifyJson(raw));
+                try { out = text === null ? null : parseJson(text); } catch (_) { out = null; }
             } else out = null;
             if (out === null) out = raw;
             results.set(xhr, { raw: raw, out: out });
@@ -847,9 +873,11 @@
         var prune = pruner(prunePaths, requiredPaths);
         return function (text) {
             var value;
-            try { value = JSON.parse(text); } catch (_) { return text; }
-            var before = JSON.stringify(value);
-            var after = JSON.stringify(prune(value));
+            // Not the page's JSON.parse: json-prune may have wrapped it, and an already pruned
+            // value would look unchanged and return the original text.
+            try { value = parseJson(text); } catch (_) { return text; }
+            var before = stringifyJson(value);
+            var after = stringifyJson(prune(value));
             return after === before ? text : after;
         };
     }
@@ -1964,14 +1992,13 @@
         }
     }
 
-    // YouTube has its own dedicated filter (youtube_adblock.js); list scriptlets for it rely on
-    // trusted resources we do not ship and could fight with it.
-    var host = String(location.hostname).toLowerCase();
-    if (/(^|\.)youtube(-nocookie)?\.com$/.test(host)) return;
+    // YouTube also has a dedicated filter (youtube_adblock.js) that hides its ad containers: only the
+    // generic survey is skipped there. List scriptlets run, so its fixes arrive with the lists.
+    var youtube = /(^|\.)youtube(-nocookie)?\.com$/.test(String(location.hostname).toLowerCase());
 
     // Generic hiding (EasyList "##.ad-banner", "###sponsor"): like uBO, only the classes and ids
     // that really occur in the page are sent to the engine, in batches, each name once.
-    if (!data.generichide && typeof bridge.hiddenSelectors === 'function') {
+    if (!youtube && !data.generichide && typeof bridge.hiddenSelectors === 'function') {
         var seenClasses = new Set(), seenIds = new Set(), budget = 4000;
         var newClasses = [], newIds = [], queue = new Set(), scheduled = false, genericSheet = null, genericStyle = null;
         var genericWork = [], genericCursor = 0;

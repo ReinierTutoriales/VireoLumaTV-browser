@@ -62,6 +62,8 @@ struct Blocker {
     engine: Engine,
     scoped: Option<Scoped>,
     main_priorities: MainPriorities,
+    /// Selectors of generic `#@#selector` exceptions, which adblock-rust rejects: never hidden anywhere.
+    unhide: HashSet<String>,
     /// Recent documents' generic-hiding inputs, newest first (see [Blocker::page]).
     pages: Mutex<VecDeque<(String, Arc<PageHiding>)>>,
 }
@@ -144,12 +146,13 @@ struct PageHiding {
 /// Documents remembered per rule generation: the frames of a page and a few recent pages.
 const PAGES: usize = 16;
 
-/// Serialized [Blocker]: magic, main engine length + bytes, main priority source length + bytes, scoped source.
-const MAGIC: &[u8; 5] = b"VIRO2";
+/// Serialized [Blocker]: magic, then main engine, main priority source and generic exceptions
+/// (each as length + bytes), then the scoped source.
+const MAGIC: &[u8; 5] = b"VIRO3";
 
 impl Blocker {
-    fn new(engine: Engine, scoped: Option<Scoped>, main_priorities: MainPriorities) -> Self {
-        Blocker { engine, scoped, main_priorities, pages: Mutex::new(VecDeque::with_capacity(PAGES)) }
+    fn new(engine: Engine, scoped: Option<Scoped>, main_priorities: MainPriorities, unhide: HashSet<String>) -> Self {
+        Blocker { engine, scoped, main_priorities, unhide, pages: Mutex::new(VecDeque::with_capacity(PAGES)) }
     }
 
     /// Keeps the generic-hiding inputs of `resources`, computed for `url` (without `#fragment`).
@@ -175,7 +178,16 @@ impl Blocker {
                 return page;
             }
         }
-        self.remember(key, &self.engine.url_cosmetic_resources(key))
+        self.remember(key, &self.cosmetics(key))
+    }
+
+    /// Cosmetic resources for `url` with the generic exceptions applied, as uBlock Origin does.
+    fn cosmetics(&self, url: &str) -> UrlSpecificResources {
+        let mut resources = self.engine.url_cosmetic_resources(url);
+        if !self.unhide.is_empty() {
+            resources.hide_selectors.retain(|selector| !self.unhide.contains(selector));
+        }
+        resources
     }
 
     /// Writes the container part by part: the engine's bytes are not copied into a second buffer.
@@ -187,6 +199,9 @@ impl Blocker {
         out.write_all(&main)?;
         out.write_all(&(prio.len() as u64).to_le_bytes())?;
         out.write_all(prio)?;
+        let unhide = self.unhide.iter().map(String::as_str).collect::<Vec<_>>().join("\n");
+        out.write_all(&(unhide.len() as u64).to_le_bytes())?;
+        out.write_all(unhide.as_bytes())?;
         out.write_all(self.scoped.as_ref().map(Scoped::source).unwrap_or("").as_bytes())?;
         out.flush()
     }
@@ -220,8 +235,12 @@ impl Blocker {
         let mut field = [0; 8];
         input.read_exact(&mut field).ok()?;
         let priority = u64::from_le_bytes(field);
-        let scoped = tail.checked_sub(priority)?;
+        let tail = tail.checked_sub(priority)?.checked_sub(field.len() as u64)?;
         let prio_source = String::from_utf8(section(&mut input, priority)?).ok()?;
+        input.read_exact(&mut field).ok()?;
+        let unhidden = u64::from_le_bytes(field);
+        let scoped = tail.checked_sub(unhidden)?;
+        let unhide = String::from_utf8(section(&mut input, unhidden)?).ok()?.lines().map(str::to_owned).collect();
         let source = String::from_utf8(section(&mut input, scoped)?).ok()?;
         let mut engine = Engine::default();
         // SAFETY: ownership of the private Vec moves into Engine. Its slice is stable
@@ -230,7 +249,7 @@ impl Blocker {
         let storage = SharedResources::new(parse_resources(resources));
         let main_priorities = MainPriorities::build(prio_source, &storage);
         engine.use_resource_storage(storage.clone());
-        Some(Blocker::new(engine, Scoped::build(source, options, storage), main_priorities))
+        Some(Blocker::new(engine, Scoped::build(source, options, storage), main_priorities, unhide))
     }
 
     /// Main blocks win; exceptions lift scoped rules unless a matching rule is important.
@@ -287,6 +306,7 @@ struct Builder {
     set: FilterSet,
     scoped: String,
     main_redirects: String,
+    unhide: HashSet<String>,
     resources: Vec<Resource>,
     /// Names and aliases of the shipped resources, for [has_shipped_redirect].
     known: HashSet<String>,
@@ -300,7 +320,7 @@ impl Builder {
             .flat_map(|r| std::iter::once(&r.name).chain(&r.aliases))
             .cloned()
             .collect();
-        Builder { set: FilterSet::new(false), scoped: String::new(), main_redirects: String::new(), resources, known }
+        Builder { set: FilterSet::new(false), scoped: String::new(), main_redirects: String::new(), unhide: HashSet::new(), resources, known }
     }
 
     fn add(&mut self, list: String, trusted: bool) {
@@ -309,7 +329,10 @@ impl Builder {
         let flag = if trusted { 'T' } else { 'U' };
         let mut offset = 0;
         for original in list.split_inclusive('\n') {
-            let line = popunder_as_popup(original.trim());
+            let line = normalize(original.trim());
+            if let Some(selector) = generic_exception(&line) {
+                self.unhide.insert(selector.to_owned());
+            }
             let drop = !has_shipped_redirect(&line, &self.known) ||
                 scoped::take_rule(&line, flag, &mut self.scoped);
             if drop {
@@ -339,7 +362,7 @@ impl Builder {
         let main_priorities = MainPriorities::build(self.main_redirects, &storage);
         let mut engine = Engine::new_with_filter_set(self.set);
         engine.use_resource_storage(storage);
-        Blocker::new(engine, scoped, main_priorities)
+        Blocker::new(engine, scoped, main_priorities, self.unhide)
     }
 }
 
@@ -373,17 +396,86 @@ fn load_resources(engine: &mut Engine, resources_json: &str) {
     engine.use_resources(parse_resources(resources_json));
 }
 
-/// `$popunder` is not an adblock-rust option: such rules screen new windows as `$popup` does.
-fn popunder_as_popup(line: &str) -> Cow<'_, str> {
-    if !line.contains("popunder") || line.starts_with('!') || line.starts_with('[') || scoped::is_cosmetic(line) {
-        return Cow::Borrowed(line);
+/// Rewrites valid uBlock Origin syntax that adblock-rust would reject with the whole rule.
+fn normalize(line: &str) -> Cow<'_, str> {
+    if line.starts_with('!') || line.starts_with('[') {
+        Cow::Borrowed(line)
+    } else if scoped::is_cosmetic(line) {
+        quote_scriptlet_arguments(line).map_or(Cow::Borrowed(line), Cow::Owned)
+    } else {
+        known_options(line).map_or(Cow::Borrowed(line), Cow::Owned)
     }
-    let Some((pattern, options)) = line.rsplit_once('$') else { return Cow::Borrowed(line) };
-    if !options.split(',').any(|option| option == "popunder") {
-        return Cow::Borrowed(line);
+}
+
+/// `$popunder` screens new windows as `$popup` does; `reason=` (text for uBO's warning page) and
+/// `_` (a separator) do not affect matching. None when the line has none of them.
+fn known_options(line: &str) -> Option<String> {
+    let (pattern, options) = line.rsplit_once('$')?;
+    let ignored = |option: &str| option.starts_with("reason=") || (!option.is_empty() && option.bytes().all(|b| b == b'_'));
+    if !options.split(',').any(|option| option == "popunder" || ignored(option)) {
+        return None;
     }
-    let options: Vec<_> = options.split(',').map(|option| if option == "popunder" { "popup" } else { option }).collect();
-    Cow::Owned(format!("{pattern}${}", options.join(",")))
+    let options: Vec<_> = options.split(',').filter(|option| !ignored(option))
+        .map(|option| if option == "popunder" { "popup" } else { option }).collect();
+    Some(if options.is_empty() { pattern.to_owned() } else { format!("{pattern}${}", options.join(",")) })
+}
+
+/// Selector of a generic `#@#selector` exception.
+fn generic_exception(line: &str) -> Option<&str> {
+    line.strip_prefix("#@#").filter(|selector| !selector.is_empty() && !selector.starts_with("+js(") && !selector.starts_with('^'))
+}
+
+/// uBlock Origin reads an argument whose opening quote has no matching end (`'0x`, `"key":1`) as
+/// plain text; adblock-rust rejects the rule. Such arguments are wrapped in a quote they do not use.
+/// None when nothing has to change or an argument cannot be wrapped.
+fn quote_scriptlet_arguments(line: &str) -> Option<String> {
+    let start = line.find("+js(")? + 4;
+    let body = line[start..].strip_suffix(')')?;
+    if !body.contains(['"', '\'', '`']) {
+        return None;
+    }
+    let mut out = line[..start].to_owned();
+    let mut rest = body;
+    let mut changed = false;
+    loop {
+        let trimmed = rest.trim_start();
+        out.push_str(&rest[..rest.len() - trimmed.len()]);
+        let quote = trimmed.chars().next().filter(|c| matches!(c, '"' | '\'' | '`'));
+        let closed = quote.and_then(|quote| {
+            let end = unescaped(&trimmed[1..], quote)? + 2;
+            let after = trimmed[end..].trim_start();
+            (after.is_empty() || after.starts_with(',')).then_some(trimmed.len() - after.len())
+        });
+        let end = closed.unwrap_or_else(|| unescaped(trimmed, ',').unwrap_or(trimmed.len()));
+        let argument = &trimmed[..end];
+        if quote.is_some() && closed.is_none() {
+            let text = argument.trim_end().replace("\\,", ",");
+            let wrap = ['"', '\'', '`'].into_iter().find(|c| !text.contains(*c)).filter(|_| !text.ends_with('\\'))?;
+            out.push(wrap);
+            out.push_str(&text);
+            out.push(wrap);
+            changed = true;
+        } else {
+            out.push_str(argument);
+        }
+        if end == trimmed.len() {
+            break;
+        }
+        out.push(',');
+        rest = &trimmed[end + 1..];
+    }
+    out.push(')');
+    changed.then_some(out)
+}
+
+/// Index of the first `wanted` character that no backslash escapes.
+fn unescaped(text: &str, wanted: char) -> Option<usize> {
+    let mut escaped = false;
+    text.char_indices().find(|&(_, c)| {
+        let found = c == wanted && !escaped;
+        escaped = c == '\\' && !escaped;
+        found
+    }).map(|(index, _)| index)
 }
 
 /// Name of a `redirect=`/`redirect-rule=` option without its `:priority` suffix.
@@ -561,7 +653,7 @@ pub extern "system" fn Java_com_reiniertutoriales_vireobrowsertv_adblock_RustAdb
             let url = text(env, &url)?;
             let json = match engine(handle) {
                 Some(engine) => {
-                    let resources = engine.engine.url_cosmetic_resources(&url);
+                    let resources = engine.cosmetics(&url);
                     // The page asks for its generic hiding next: keep what that needs.
                     engine.remember(&url, &resources);
                     serde_json::json!({
@@ -586,7 +678,10 @@ fn hidden_selectors(engine: &Blocker, url: &str, classes: &str, ids: &str) -> Ve
     if page.generichide {
         return Vec::new();
     }
-    engine.engine.hidden_class_id_selectors(classes.split_ascii_whitespace(), ids.split_ascii_whitespace(), &page.exceptions)
+    let mut selectors =
+        engine.engine.hidden_class_id_selectors(classes.split_ascii_whitespace(), ids.split_ascii_whitespace(), &page.exceptions);
+    selectors.retain(|selector| !engine.unhide.contains(selector));
+    selectors
 }
 
 /// Generic `##.class` / `###id` hiding rules for the classes and ids found in a page, as a JSON
@@ -668,6 +763,50 @@ mod tests {
             }
             assert_eq!(verdict(engine, "https://cdn.evil.test/pop", "https://other.test/", "popup", "GET"), "");
             assert_eq!(verdict(engine, "https://under.test/", "https://under.test/", "popup", "GET"), "");
+        }
+    }
+
+    #[test]
+    fn generic_exceptions_unhide_selectors_on_every_page_and_survive_the_cache() {
+        // Ad blocker detectors plant these classes: the lists hide them and take that back later.
+        let mut builder = Builder::new(parse_resources(NOOPJS));
+        builder.add("##.ad-slot\n##.real-ad\n##[data-ad-width]\nsite.test##.ad-slot".to_owned(), false);
+        builder.add("#@#.ad-slot\n#@#[data-ad-width]".to_owned(), true);
+        let engine = builder.finish();
+        for engine in [&engine, &Blocker::deserialize(&engine.serialize(), NOOPJS).unwrap()] {
+            for url in ["https://other.test/", "https://site.test/"] {
+                assert_eq!(hidden_selectors(engine, url, "ad-slot real-ad", ""), [".real-ad"]);
+                assert!(engine.cosmetics(url).hide_selectors.is_empty(), "{url}");
+            }
+        }
+    }
+
+    #[test]
+    fn options_without_effect_on_matching_do_not_discard_the_rule() {
+        let engine = engine_for("||scam.test^$all,reason=malicious\n||plain.test^$reason=\"Not the official site\"\n\
+            ://*/*/*.js|$script,3p,to=~safe.test,_____,from=radio.test");
+        assert_eq!(verdict(&engine, "https://scam.test/", "https://scam.test/", "document", "GET"), VERDICT_BLOCK);
+        assert_eq!(verdict(&engine, "https://plain.test/a.js", "https://page.test/", "script", "GET"), VERDICT_BLOCK);
+        assert_eq!(verdict(&engine, "https://ads.test/a/b.js", "https://radio.test/", "script", "GET"), VERDICT_BLOCK);
+        assert_eq!(verdict(&engine, "https://safe.test/a/b.js", "https://radio.test/", "script", "GET"), "");
+        assert_eq!(verdict(&engine, "https://ads.test/a/b.js", "https://page.test/", "script", "GET"), "");
+    }
+
+    #[test]
+    fn scriptlet_arguments_with_an_unmatched_quote_are_kept_as_text() {
+        for (rule, expected) in [
+            ("a.test##+js(nostif, '0x)", r#"a.test##+js(nostif, "'0x")"#),
+            ("a.test##+js(aeld, , '\\')", r#"a.test##+js(aeld, , "'\'")"#),
+            (r#"a.test##+js(rpnt, script, "wall":true, "wall":false, condition, x)"#,
+                r#"a.test##+js(rpnt, script, '"wall":true', '"wall":false', condition, x)"#),
+            (r#"a.test##+js(rpnt, script, "a"\,"b"\,, /x/)"#, r#"a.test##+js(rpnt, script, '"a","b",', /x/)"#),
+        ] {
+            assert_eq!(normalize(rule), expected);
+            assert!(adblock::lists::parse_filter(rule, false, options(true)).is_err(), "{rule}");
+            assert!(adblock::lists::parse_filter(expected, false, options(true)).is_ok(), "{expected}");
+        }
+        for unchanged in ["a.test##+js(set, 'x, y', \"z\")", "a.test##+js(acs, atob, it's)", "a.test##.b[c=\"d\"]", "a.test##+js(x, '\"`)"] {
+            assert_eq!(normalize(unchanged), unchanged);
         }
     }
 
