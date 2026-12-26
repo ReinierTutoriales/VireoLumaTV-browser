@@ -136,6 +136,7 @@ app/src/main/java/com/reiniertutoriales/vireobrowsertv/adblock/AdblockListDownlo
 app/src/main/java/com/reiniertutoriales/vireobrowsertv/adblock/AdblockRequestClassifier.kt	PROPIO
 app/src/main/java/com/reiniertutoriales/vireobrowsertv/adblock/AdblockResources.kt	PROPIO
 app/src/main/java/com/reiniertutoriales/vireobrowsertv/adblock/AdblockSurrogates.kt	PROPIO
+app/src/main/java/com/reiniertutoriales/vireobrowsertv/adblock/InjectedScript.kt	PROPIO
 app/src/main/java/com/reiniertutoriales/vireobrowsertv/adblock/BundledFilterLists.kt	PROPIO
 app/src/main/java/com/reiniertutoriales/vireobrowsertv/adblock/ContentBlocker.kt	PROPIO
 app/src/main/java/com/reiniertutoriales/vireobrowsertv/adblock/FilterListPreprocessor.kt	PROPIO
@@ -414,6 +415,7 @@ app/src/test/java/com/reiniertutoriales/vireobrowsertv/adblock/AdblockFilterList
 app/src/test/java/com/reiniertutoriales/vireobrowsertv/adblock/AdblockListDownloaderTest.kt	PROPIO
 app/src/test/java/com/reiniertutoriales/vireobrowsertv/adblock/AdblockRequestClassifierTest.kt	PROPIO
 app/src/test/java/com/reiniertutoriales/vireobrowsertv/adblock/AdblockSurrogatesTest.kt	PROPIO
+app/src/test/java/com/reiniertutoriales/vireobrowsertv/adblock/InjectedScriptTest.kt	PROPIO
 app/src/test/java/com/reiniertutoriales/vireobrowsertv/adblock/BundledFilterListsTest.kt	PROPIO
 app/src/test/java/com/reiniertutoriales/vireobrowsertv/adblock/FilterListPreprocessorTest.kt	PROPIO
 app/src/test/java/com/reiniertutoriales/vireobrowsertv/adblock/PopupGuardTest.kt	PROPIO
@@ -552,6 +554,7 @@ native/adblock-jni/Cargo.lock	PROPIO
 native/adblock-jni/Cargo.toml	PROPIO
 native/adblock-jni/examples/export_cache_fixture.rs	PROPIO
 native/adblock-jni/src/lib.rs	PROPIO
+native/adblock-jni/src/hosts.rs	PROPIO
 native/adblock-jni/src/scoped.rs	PROPIO
 native/adblock-jni/tests/hostname_boundary.rs	PROPIO
 NOTICE.md	PROPIO
@@ -562,6 +565,7 @@ scripts/audit-apk-provenance.py	PROPIO
 scripts/capture-webview-memory.py	PROPIO
 scripts/check-release-target.sh	PROPIO
 scripts/check-source-inventory.py	PROPIO
+scripts/injected-asset.cjs	PROPIO
 scripts/integrate-dependencies.sh	PROPIO
 scripts/update-dependencies.py	PROPIO
 scripts/check-startup-avd.sh	PROPIO

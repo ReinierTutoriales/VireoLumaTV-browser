@@ -25,7 +25,8 @@ class AdblockUpdateTest {
         val model = AdBlocker(autoLoad = false)
         try {
             assertEquals(listOf("EasyList", "EasyPrivacy", "EasyList Spanish", "uBlock filters",
-                "uBlock Quick fixes", "uBlock Unbreak", "uBlock Badware risks"),
+                "uBlock Quick fixes", "uBlock Unbreak", "uBlock Badware risks",
+                "AdGuard Base", "AdGuard Spanish/Portuguese"),
                 model.configuredListNames(com.reiniertutoriales.vireobrowsertv.Config.DEFAULT_ADBLOCK_LIST_URL))
             assertEquals(listOf("Custom"), model.configuredListNames("https://example.com/custom.txt"))
         } finally {
@@ -201,13 +202,17 @@ class AdblockUpdateTest {
                 val current = cache.readBytes()
                 val header = java.nio.ByteBuffer.wrap(current).order(java.nio.ByteOrder.LITTLE_ENDIAN)
                 val mainEnd = 5 + Long.SIZE_BYTES + header.getLong(5).toInt()
-                val scopedStart = mainEnd + Long.SIZE_BYTES + header.getLong(mainEnd).toInt()
+                val exceptions = mainEnd + Long.SIZE_BYTES + header.getLong(mainEnd).toInt()
+                val scopedStart = exceptions + Long.SIZE_BYTES + header.getLong(exceptions).toInt()
                 cache.writeBytes("VIRO1".toByteArray(Charsets.US_ASCII) +
                     current.copyOfRange(5, mainEnd) + current.copyOfRange(scopedStart, current.size))
             } else if (useV9) {
                 val dat = requireNotNull(javaClass.getResourceAsStream("/adblock/0.13.9.dat")).use { it.readBytes() }
-                val container = java.nio.ByteBuffer.allocate(5 + 16 + dat.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-                container.put("VIRO2".toByteArray(Charsets.US_ASCII)).putLong(dat.size.toLong()).put(dat).putLong(0L)
+                val container = java.nio.ByteBuffer.allocate(5 + 48 + dat.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                container.put("VIRO4".toByteArray(Charsets.US_ASCII)).putLong(dat.size.toLong()).put(dat)
+                    .putLong(0L).putLong(0L)
+                // Two empty hostname tables: only the engine payload is out of date.
+                container.putLong(16L).putLong(0L).putLong(0L)
                 cache.writeBytes(container.array())
             } else {
                 cache.writeBytes(requireNotNull(javaClass.getResourceAsStream("/adblock/0.13.3.dat")).use { it.readBytes() })
@@ -222,9 +227,9 @@ class AdblockUpdateTest {
             assertFalse(model.listLoading.value)
             assertEquals(AdBlocker.UpdateResult.CACHED, model.updateResult.value)
             assertEquals("||old-cache.test^", savedText.readText())
-            // The VIRO2 container retains the engine payload at the same offset as VIRO1.
+            // The VIRO4 container retains the engine payload at the same offset as VIRO1.
             val written = cache.readBytes()
-            assertEquals("The replacement cache uses the current container", "VIRO2", String(written, 0, 5, Charsets.US_ASCII))
+            assertEquals("The replacement cache uses the current container", "VIRO4", String(written, 0, 5, Charsets.US_ASCII))
             assertEquals("The replacement cache uses the current engine format", 11, written[5 + 8 + 4].toInt())
             val restored = requireNotNull(native.deserialize(cache))
             try {
@@ -428,7 +433,7 @@ class AdblockUpdateTest {
             release.countDown()
             finish(job)
             assertEquals(AdBlocker.UpdateResult.CACHED, model.updateResult.value)
-            assertEquals(7, model.unavailableLists.value.size)
+            assertEquals(9, model.unavailableLists.value.size)
             assertEquals(0L, model.config.blockListUpdatedAt)
             assertTrue(model.config.blockListRetryAt > System.currentTimeMillis())
             model.clear()
@@ -651,6 +656,67 @@ class AdblockUpdateTest {
             File(dir, "adblock_list_ubo_filters.txt.inc.sub-part.txt").delete()
             File(dir, "adblock_list_ubo_filters.txt.inc.sub-part.txt.meta").delete()
             AdblockCache.fileFor(dir, engine, source).delete()
+        }
+    }
+
+    @Test fun aMissingOptionalListDoesNotHoldBackTheOthers() {
+        var compiled = emptyList<String>()
+        val engine = object : ContentBlockerEngine {
+            override val cacheFileName = "optional-list-test.dat"
+            override fun deserialize(file: File): ContentBlocker? = null
+            override fun compile(filterLists: List<String>): ContentBlocker {
+                compiled = filterLists
+                return object : ContentBlocker {
+                    override fun shouldBlock(url: Uri, type: String?, baseHost: String) = false
+                    override fun serialize(file: File): Boolean { file.writeText("ok"); return true }
+                }
+            }
+        }
+        val model = AdBlocker(engine, autoLoad = false)
+        val source = com.reiniertutoriales.vireobrowsertv.Config.DEFAULT_ADBLOCK_LIST_URL
+        val dir = VireoBrowserTVApp.instance.filesDir
+        fun cleanup() = dir.listFiles()?.filter {
+            it.name.startsWith("adblock_list_") || it.name.contains(AdblockCache.sourceKey(source))
+        }?.forEach { it.delete() }
+        cleanup()
+        model.bundledList = { null }
+        model.config.blockListUrl.value = source
+        var adguardFails = true
+        var round = 0
+        model.fetchList = { urls, _, _ ->
+            val url = urls.first()
+            val adguard = url.contains("adtidy.org")
+            if (adguard && adguardFails) throw java.io.IOException("Unavailable")
+            val title = when {
+                url.endsWith("/9.txt") -> "AdGuard Spanish/Portuguese filter"
+                adguard -> "AdGuard Base filter"
+                else -> "uBlock test"
+            }
+            AdblockListDownloader.Result.Downloaded("[Adblock Plus 2.0]\n! Title: $title\n##.hidden\n" +
+                (1..110).joinToString("\n") { "||round$round-$it.test^" }, null, url)
+        }
+        try {
+            finish(model.loadBlockList(true))
+            assertEquals(7, compiled.size)
+            assertEquals(AdBlocker.UpdateResult.PARTIAL, model.updateResult.value)
+            assertEquals(listOf("AdGuard Base", "AdGuard Spanish/Portuguese"), model.unavailableLists.value)
+            assertTrue("The missing lists are tried again", model.config.blockListRetryAt > System.currentTimeMillis())
+
+            round = 1
+            finish(model.loadBlockList(true))
+            assertEquals(7, compiled.size)
+            assertTrue("The other lists still update", compiled.first().contains("||round1-1.test^"))
+
+            adguardFails = false
+            finish(model.loadBlockList(true))
+            assertEquals(9, compiled.size)
+            assertEquals(AdBlocker.UpdateResult.UPDATED, model.updateResult.value)
+            assertTrue("The complete list is used", compiled[7].contains("##.hidden"))
+        } finally {
+            model.clear()
+            cleanup()
+            model.config.blockListRetryAt = 0
+            model.config.blockListUpdatedAt = 0
         }
     }
 

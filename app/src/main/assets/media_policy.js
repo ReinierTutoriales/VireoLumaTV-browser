@@ -4,9 +4,10 @@
 // WebView would fall back to software decoding. It never touches network requests or playback.
 (function (config) {
     'use strict';
-    if (!config || window.__vireoMediaPolicy) return;
-    // Not enumerable: detectors that list window keys must not see the browser's own marker.
-    try { Object.defineProperty(window, '__vireoMediaPolicy', { value: true, configurable: true }); } catch (_) { return; }
+    if (!config) return;
+    var shared = __VIREO_SHARED__;
+    if (shared.mediaPolicy) return;
+    shared.mediaPolicy = true;
     var blockVp8 = config.block.indexOf('vp8') !== -1;
     var blockVp9 = config.block.indexOf('vp9') !== -1;
     var blockAv1 = config.block.indexOf('av1') !== -1;
@@ -77,11 +78,11 @@
             overHardware(codecsOf(lower), width, height, numberParam(lower, 'framerate'));
     }
 
-    // A Proxy keeps the native name, length and "[native code]" text, so pages that check these
-    // functions see the browser's own.
+    // A cloaked Proxy keeps the native name, length and text, so pages that check these functions
+    // see the browser's own.
     function wrap(owner, name, handler) {
         if (!owner || typeof owner[name] !== 'function') return;
-        try { owner[name] = new Proxy(owner[name], { apply: handler }); } catch (_) {}
+        try { owner[name] = shared.cloak(new Proxy(owner[name], { apply: handler }), owner[name]); } catch (_) {}
     }
     [window.MediaSource, window.ManagedMediaSource, window.WebKitMediaSource].forEach(function (owner) {
         wrap(owner, 'isTypeSupported', function (original, self, args) {

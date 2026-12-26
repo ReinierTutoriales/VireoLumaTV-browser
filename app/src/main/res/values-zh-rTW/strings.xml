@@ -93,6 +93,7 @@
     <string name="blocker_never">從未</string>
     <string name="blocker_last_update">上次更新</string>
     <string name="blocker_update_lists">更新過濾清單</string>
+    <string name="blocker_youtube_rules">在 YouTube 上使用過濾清單規則</string>
     <string name="blocker_updating">正在更新過濾清單…</string>
     <string name="blocker_updated">過濾清單已是最新</string>
     <string name="blocker_partial">部分清單已更新；其餘清單保留已儲存的規則。</string>

@@ -95,6 +95,7 @@
     <string name="blocker_never">nunca</string>
     <string name="blocker_last_update">Última actualización</string>
     <string name="blocker_update_lists">Actualizar listas de filtros</string>
+    <string name="blocker_youtube_rules">Usar las reglas de las listas en YouTube</string>
     <string name="blocker_updating">Actualizando listas de filtros…</string>
     <string name="blocker_updated">Las listas de filtros están al día</string>
     <string name="blocker_partial">Se actualizaron algunas listas; las demás conservan sus reglas guardadas.</string>

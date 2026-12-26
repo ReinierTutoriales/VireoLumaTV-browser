@@ -1,21 +1,17 @@
 (function (page) {
     'use strict';
 
-    // Not enumerable: detectors that list window keys must not see the browser's own handles.
-    function expose(name, value) {
-        Object.defineProperty(page, name, { value: value, writable: true, configurable: true, enumerable: false });
-        return value;
-    }
+    var shared = __VIREO_SHARED__;
 
     // Blob downloads reach the browser only as main-frame WebMessages (VireoDownload), whose replies
     // arrive asynchronously. Without that channel the frame cannot be identified: links stay WebView's.
-    var replies = page.vireoBrowserTVDownloadReplies;
+    var replies = shared.downloadReplies;
     function channel() {
-        var target = page.VireoDownload;
+        var target = shared.download || page.VireoDownload;
         return target && typeof target.postMessage === 'function' ? target : null;
     }
     if (!replies && channel() && typeof channel().addEventListener === 'function') {
-        replies = expose('vireoBrowserTVDownloadReplies', {});
+        replies = shared.downloadReplies = {};
         channel().addEventListener('message', function (event) {
             var parts = String(event && event.data).split('\n');
             var key = parts[0] + '\n' + parts[1], handler = replies[key];
@@ -96,8 +92,8 @@
         } catch (_) { cancel(); }
     }
 
-    if (!page.vireoBrowserTVClicksListener) {
-        expose('vireoBrowserTVClicksListener', function (event) {
+    if (!shared.clicksListener) {
+        shared.clicksListener = function (event) {
             if (!event || event.isTrusted !== true) return;
             var anchor = event.target && typeof event.target.closest === 'function'
                 ? event.target.closest('a[href]') : null;
@@ -108,8 +104,8 @@
             });
             event.preventDefault();
             event.stopPropagation();
-        });
-        document.addEventListener('click', page.vireoBrowserTVClicksListener);
+        };
+        document.addEventListener('click', shared.clicksListener);
     }
 
     function playing(element) { return !!element && !element.paused && !element.ended; }
@@ -188,19 +184,19 @@
             seek(element, element.currentTime + action);
         }
     }
-    expose('vireoBrowserTVSeek', seek);
-    expose('vireoBrowserTVTogglePlayback', function () { command('toggle'); });
-    expose('vireoBrowserTVPlay', function () { command('play'); });
-    expose('vireoBrowserTVPause', function () { command('pause'); });
-    expose('vireoBrowserTVStopPlayback', function () { command('stop'); });
-    expose('vireoBrowserTVRewind', function () { command(-10); });
-    expose('vireoBrowserTVFastForward', function () { command(10); });
+    shared.seek = seek;
+    shared.togglePlayback = function () { command('toggle'); };
+    shared.play = function () { command('play'); };
+    shared.pause = function () { command('pause'); };
+    shared.stopPlayback = function () { command('stop'); };
+    shared.rewind = function () { command(-10); };
+    shared.fastForward = function () { command(10); };
 
-    if (!page.vireoBrowserTVTouchStartListener) {
-        expose('vireoBrowserTVTouchStartListener', function (event) {
-            if (event && event.isTrusted === true) expose('VIREOBROWSERTV_activeElement', event.target);
-        });
-        page.addEventListener('touchstart', page.vireoBrowserTVTouchStartListener, {passive: true});
-        page.addEventListener('mousedown', page.vireoBrowserTVTouchStartListener, {passive: true});
+    if (!shared.touchStartListener) {
+        shared.touchStartListener = function (event) {
+            if (event && event.isTrusted === true) shared.activeElement = event.target;
+        };
+        page.addEventListener('touchstart', shared.touchStartListener, {passive: true});
+        page.addEventListener('mousedown', shared.touchStartListener, {passive: true});
     }
 })(window);

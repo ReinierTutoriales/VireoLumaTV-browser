@@ -1,5 +1,6 @@
 package com.reiniertutoriales.vireobrowsertv.webengine.webview
 
+import com.reiniertutoriales.vireobrowsertv.adblock.InjectedScript
 import android.app.Application
 import android.webkit.ValueCallback
 import android.webkit.WebView
@@ -26,6 +27,16 @@ class YouTubeAdblockControllerTest {
         assertFalse(YouTubeAdblockController.isYouTube(null))
     }
 
+    @Test fun withoutListRulesOnlyTheScriptletsAreRemoved() {
+        val filters = org.json.JSONObject(YouTubeAdblockController.withoutScriptlets(
+            """{"hide":["#ad"],"procedural":[],"script":"x","generichide":true}"""))
+        assertFalse(filters.has("script"))
+        assertEquals("#ad", filters.getJSONArray("hide").getString(0))
+        assertTrue(filters.getBoolean("generichide"))
+        assertEquals("""{"pending":true}""", YouTubeAdblockController.withoutScriptlets("""{"pending":true}"""))
+        assertEquals("", YouTubeAdblockController.withoutScriptlets(""))
+    }
+
     @Test fun repeatedSetEnabledDoesNotReevaluateScriptOnSameState() {
         val evaluated = mutableListOf<String>()
         var currentUrl: String? = "https://www.youtube.com/watch?v=abc"
@@ -38,7 +49,7 @@ class YouTubeAdblockControllerTest {
         val controller = YouTubeAdblockController(webView)
         controller.setEnabled(true)
         assertEquals(1, evaluated.size)
-        assertTrue(evaluated[0].contains("__vireoYouTubeAdblock"))
+        assertTrue(evaluated[0].contains(InjectedScript.nameOf("vireoBrowserTVShared")))
 
         controller.setEnabled(true)
         assertEquals("Repeated setEnabled(true) on resume must not re-evaluate", 1, evaluated.size)
@@ -46,6 +57,8 @@ class YouTubeAdblockControllerTest {
         controller.setEnabled(false)
         assertEquals(2, evaluated.size)
         assertTrue(evaluated[1].contains("setEnabled(false)"))
+        assertTrue("Both scripts must find the same state",
+            evaluated[1].contains(InjectedScript.nameOf("vireoBrowserTVShared")))
 
         controller.setEnabled(false)
         assertEquals("Repeated setEnabled(false) must not re-evaluate", 2, evaluated.size)
@@ -76,7 +89,8 @@ class YouTubeAdblockControllerTest {
     @Test fun compactedInjectedAssetsStayValidForLineCompaction() {
         val assets = RuntimeEnvironment.getApplication().assets
         for (name in listOf("generic_injects.js", "youtube_adblock.js", "media_policy.js",
-            "window_open_decoy.js", "adblock/page_filters.js")) {
+            "window_open_decoy.js", "adblock/page_filters.js", "surrogates/gpt.js", "surrogates/google-ima.js",
+            "surrogates/adsbygoogle.js", "surrogates/analytics.js", "surrogates/gtm.js")) {
             val raw = assets.open(name).bufferedReader().use { it.readText() }
             assertFalse("$name must not contain backtick template literals when compacted line by line",
                 raw.contains('`'))
@@ -84,11 +98,13 @@ class YouTubeAdblockControllerTest {
                 val trimmed = line.trimEnd()
                 assertFalse("$name must not use multi-line string continuation", trimmed.endsWith('\\'))
             }
-            val compacted = AdblockPageController.compact(raw)
+            val compacted = InjectedScript.prepare(raw)
             assertTrue("$name compacted output must not be empty", compacted.isNotEmpty())
             assertTrue("$name compacted output must be shorter than raw source", compacted.length < raw.length)
             assertTrue("$name must remain a self-invoking function expression",
                 compacted.startsWith("(function") && compacted.endsWith(");"))
+            assertFalse("$name must not name the browser to a page", compacted
+                .replace("@VIREO@", "").replace("__VIREO_MEDIA_POLICY__", "").contains("vireo", ignoreCase = true))
             assertTrue("$name compacted lines must be trimmed and free of line comments",
                 compacted.lineSequence().all { it.isNotEmpty() && it == it.trim() && !it.startsWith("//") })
         }

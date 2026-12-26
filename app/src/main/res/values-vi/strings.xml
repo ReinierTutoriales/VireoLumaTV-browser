@@ -93,6 +93,7 @@
     <string name="blocker_never">chưa bao giờ</string>
     <string name="blocker_last_update">Cập nhật lần cuối</string>
     <string name="blocker_update_lists">Cập nhật danh sách bộ lọc</string>
+    <string name="blocker_youtube_rules">Dùng quy tắc từ danh sách bộ lọc trên YouTube</string>
     <string name="blocker_updating">Đang cập nhật danh sách bộ lọc…</string>
     <string name="blocker_updated">Danh sách bộ lọc đã được cập nhật</string>
     <string name="blocker_partial">Một số danh sách đã được cập nhật; các danh sách khác giữ quy tắc đã lưu.</string>

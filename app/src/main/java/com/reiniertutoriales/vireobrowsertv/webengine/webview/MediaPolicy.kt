@@ -1,5 +1,6 @@
 package com.reiniertutoriales.vireobrowsertv.webengine.webview
 
+import com.reiniertutoriales.vireobrowsertv.adblock.InjectedScript
 import android.annotation.SuppressLint
 import android.content.Context
 import android.media.MediaCodecInfo
@@ -163,7 +164,7 @@ internal object MediaPolicy {
     internal fun script(context: Context, json: String): String {
         rendered?.let { (cachedJson, cachedScript) -> if (cachedJson == json) return cachedScript }
         val base = template ?: synchronized(this) {
-            template ?: AdblockPageController.compact(
+            template ?: InjectedScript.prepare(
                 context.assets.open("media_policy.js").bufferedReader().use { it.readText() }
             ).also { template = it }
         }

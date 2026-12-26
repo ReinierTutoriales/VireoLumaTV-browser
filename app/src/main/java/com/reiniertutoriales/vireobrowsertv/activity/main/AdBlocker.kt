@@ -57,6 +57,10 @@ class AdBlocker @JvmOverloads constructor(
             "https://ublockorigin.pages.dev/filters/",
             "https://cdn.jsdelivr.net/gh/uBlockOrigin/uAssets@latest/filters/"
         )
+        // The builds uBlock Origin itself subscribes to (uAssets assets.json), and their source repository.
+        private const val ADGUARD_PRIMARY = "https://filters.adtidy.org/extension/ublock/filters/"
+        private const val ADGUARD_MIRROR =
+            "https://raw.githubusercontent.com/AdguardTeam/FiltersRegistry/master/platforms/extension/ublock/filters/"
         // Brave ad-block 0.0.4 caches left by earlier versions.
         private val LEGACY_CACHE_SUFFIXES = listOf("-adblock_ser.dat", "-adblock_ser.dat.popup", "-adblock_ser.dat.cosmetic")
         // Compiled-cache files of an earlier AdblockCache.REVISION (see AdblockCache.fileFor).
@@ -70,7 +74,11 @@ class AdBlocker @JvmOverloads constructor(
         val requiresAdblockHeader: Boolean,
         val mirrors: List<String> = emptyList(),
         /** uBlock Origin lists: required "! Title:" prefix and `!#include` sub-lists to fetch. */
-        val uboTitle: String? = null
+        val uboTitle: String? = null,
+        /** Required "! Title:" prefix: an error page or a captive portal must not replace the list. */
+        val title: String? = uboTitle,
+        /** Not bundled: rules work without it, and its absence never holds back the other lists. */
+        val optional: Boolean = false
     ) {
         /** uBlock Origin's own lists may use `trusted-*` scriptlets; other lists, as in uBO, may not. */
         val isTrusted: Boolean get() = uboTitle != null
@@ -246,7 +254,10 @@ class AdBlocker @JvmOverloads constructor(
                     }
                     reachedServer = verifiedOnline.isNotEmpty()
                     quickReachedServer = verifiedOnline.any { it.filterList.cacheFileName == QUICK_LIST }
-                    val missingLists = resolvedLists.size < filterLists.size
+                    val missing = filterLists.filter { list -> resolvedLists.none { it.filterList == list } }
+                    val missingLists = missing.any { !it.optional }
+                    // The quick check does not request the other lists, so it cannot report one as failed.
+                    val missingOptional = !quickOnly && missing.any { it.optional }
                     val usedCacheFallback = resolvedLists.any { it.source == FilterListSource.CACHE }
                     unavailable = filterLists.filter { list ->
                         resolvedLists.none { it.filterList == list && it.source != FilterListSource.CACHE }
@@ -283,7 +294,7 @@ class AdBlocker @JvmOverloads constructor(
                                 }
                             }
                             updated = true
-                            partialUpdate = !cacheWritten || missingLists ||
+                            partialUpdate = !cacheWritten || missingLists || missingOptional ||
                                 usedCacheFallback || resolvedLists.any { !it.persisted }
                             Log.i(TAG, "Adblock rules ready. Downloaded: " +
                                 "${resolvedLists.namesFrom(FilterListSource.DOWNLOAD)}; not modified: " +
@@ -446,9 +457,22 @@ class AdBlocker @JvmOverloads constructor(
             uboList("uBlock filters", "filters.txt"),
             uboList("uBlock Quick fixes", "quick-fixes.txt"),
             uboList("uBlock Unbreak", "unbreak.txt"),
-            uboList("uBlock Badware risks", "badware.txt")
+            uboList("uBlock Badware risks", "badware.txt"),
+            // Last, so the size limit never costs a rule of the lists above.
+            adguardList("AdGuard Base", "2_without_easylist.txt", "AdGuard Base filter"),
+            adguardList("AdGuard Spanish/Portuguese", "9.txt", "AdGuard Spanish/Portuguese filter")
         )
     }
+
+    private fun adguardList(name: String, file: String, title: String) = FilterList(
+        name,
+        ADGUARD_PRIMARY + file,
+        "adblock_list_adguard_$file",
+        requiresAdblockHeader = false,
+        mirrors = listOf(ADGUARD_MIRROR + file),
+        title = title,
+        optional = true
+    )
 
     private fun uboList(name: String, file: String) = FilterList(
         name,
@@ -614,8 +638,7 @@ class AdBlocker @JvmOverloads constructor(
         if (!AdblockFilterListValidator.isValid(content = content, requiresAdblockHeader = filterList.requiresAdblockHeader)) {
             return false
         }
-        val title = filterList.uboTitle ?: return true
-        // An error page or a captive portal must not replace a uBlock Origin list.
+        val title = filterList.title ?: return true
         return content.lineSequence().take(8).any { it.startsWith("! Title: $title") }
     }
 

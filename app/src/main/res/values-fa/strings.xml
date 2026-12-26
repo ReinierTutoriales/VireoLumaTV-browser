@@ -94,6 +94,7 @@
     <string name="blocker_never">هرگز</string>
     <string name="blocker_last_update">آخرین به‌روزرسانی</string>
     <string name="blocker_update_lists">به‌روزرسانی فهرست‌های فیلتر</string>
+    <string name="blocker_youtube_rules">استفاده از قواعد فهرست‌های فیلتر در YouTube</string>
     <string name="blocker_updating">در حال به‌روزرسانی فهرست‌های فیلتر…</string>
     <string name="blocker_updated">فهرست‌های فیلتر به‌روز هستند</string>
     <string name="blocker_partial">برخی فهرست‌ها به‌روز شدند؛ بقیه قوانین ذخیره‌شدهٔ خود را نگه می‌دارند.</string>

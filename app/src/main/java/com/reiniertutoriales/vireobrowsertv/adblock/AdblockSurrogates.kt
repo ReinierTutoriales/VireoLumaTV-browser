@@ -45,7 +45,7 @@ object AdblockSurrogates {
     fun responseFor(context: Context, url: Uri, requestHeaders: Map<String, String>? = null): WebResourceResponse? {
         val asset = assetFor(url) ?: return null
         val bytes = cache.getOrPut(asset) {
-            context.assets.open("surrogates/$asset").use { it.readBytes() }
+            InjectedScript.prepare(context.assets.open("surrogates/$asset").bufferedReader().use { it.readText() }).toByteArray()
         }
         return WebResourceResponse("application/javascript", "utf-8", 200, "OK",
             // A crossorigin script tag must still accept the replacement.

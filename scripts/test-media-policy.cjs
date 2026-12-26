@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const compact = s => s.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0 && !l.startsWith('//')).join('\n');
-const template = compact(fs.readFileSync('app/src/main/assets/media_policy.js', 'utf8'));
+const { asset } = require('./injected-asset.cjs');
+const template = asset('media_policy.js');
 
 function page(config, host = 'www.youtube.com') {
     const context = vm.createContext({assert, Promise, location: {hostname: host}});
@@ -23,6 +23,8 @@ function page(config, host = 'www.youtube.com') {
             return nativeAnswer = Promise.resolve(nativeResult);
         } };
         navigator = { mediaCapabilities: new MediaCapabilities() };
+        var nativeText = [MediaSource.isTypeSupported, HTMLMediaElement.prototype.canPlayType, MediaCapabilities.prototype.decodingInfo]
+            .map((f) => Function.prototype.toString.call(f));
     `, context);
     vm.runInContext(template.replace('__VIREO_MEDIA_POLICY__', JSON.stringify(config)), context);
     return context;
@@ -33,8 +35,8 @@ function page(config, host = 'www.youtube.com') {
     let c = page({block: ['vp8', 'vp9', 'av1'], maxHeight: 0});
     vm.runInContext(`
         var ok = t => MediaSource.isTypeSupported(t);
-        for (const f of [MediaSource.isTypeSupported, HTMLMediaElement.prototype.canPlayType, MediaCapabilities.prototype.decodingInfo])
-            assert.match(Function.prototype.toString.call(f), /\\[native code\\]/, 'Wrapped functions still read as native');
+        assert.deepEqual([MediaSource.isTypeSupported, HTMLMediaElement.prototype.canPlayType, MediaCapabilities.prototype.decodingInfo]
+            .map((f) => Function.prototype.toString.call(f)), nativeText, 'Wrapped functions print as the original');
         assert.equal(Object.keys(navigator.mediaCapabilities).length, 0);
         assert.equal(ok('video/webm; codecs="vp9"'), false);
         assert.equal(ok('video/webm; codecs="vp09.00.51.08"'), false);

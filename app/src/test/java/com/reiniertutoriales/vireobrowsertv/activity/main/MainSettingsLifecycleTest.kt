@@ -77,7 +77,7 @@ class MainSettingsLifecycleTest {
         val sourceObservers = model.config.blockListUrl.watchers.size
         var shown by mutableStateOf(false)
         lateinit var page: GeneralPage
-        compose.setContent { VireoTvTheme { if (shown) page.Content() } }
+        compose.setContent { VireoTvTheme { Column(Modifier.verticalScroll(rememberScrollState())) { if (shown) page.Content() } } }
         try {
             repeat(3) {
                 compose.runOnUiThread {
@@ -90,7 +90,7 @@ class MainSettingsLifecycleTest {
                 assertEquals(sourceObservers + 1, model.config.blockListUrl.watchers.size)
                 compose.runOnUiThread { model.listLoading.value = true }
                 // The refresh row stays in place and enabled while busy; the status shows every line.
-                compose.onNodeWithTag("btnAdBlockerUpdate").assertIsDisplayed().assertIsEnabled()
+                compose.onNodeWithTag("btnAdBlockerUpdate").performScrollTo().assertIsDisplayed().assertIsEnabled()
                 val status = compose.onNodeWithTag("tvAdBlockerListInfo").fetchSemanticsNode()
                     .config[SemanticsProperties.Text].joinToString()
                 assertTrue(status.lines().size >= 3)

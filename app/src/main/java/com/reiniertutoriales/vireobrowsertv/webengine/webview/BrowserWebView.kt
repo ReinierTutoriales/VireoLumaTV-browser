@@ -1,5 +1,6 @@
 package com.reiniertutoriales.vireobrowsertv.webengine.webview
 
+import com.reiniertutoriales.vireobrowsertv.adblock.InjectedScript
 import com.reiniertutoriales.vireobrowsertv.utils.AppLanguages
 import android.annotation.SuppressLint
 import android.content.Context
@@ -74,7 +75,7 @@ open class BrowserWebView(context: Context, internal val engine: WebViewPageEngi
             if (!url.startsWith("blob:")) window?.onPageDownload(url, userAgent, contentDisposition, mimetype, contentLength)
         }
         // The synchronous all-frame bridge exposes filters only, never privileged actions.
-        addJavascriptInterface(FilterBridge(engine), JS_INTERFACE_NAME)
+        addJavascriptInterface(FilterBridge(engine), InjectedScript.nameOf("VireoBrowserTVApp"))
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) installDownloadMessageListener()
         // Before the first navigation, so the first page already sees the codec policy.
         mediaPolicy.refresh()
@@ -83,7 +84,7 @@ open class BrowserWebView(context: Context, internal val engine: WebViewPageEngi
     @SuppressLint("RequiresFeature")
     private fun installDownloadMessageListener() {
         // Blob downloads of the visible page's own main frame; see DownloadMessage.
-        WebViewCompat.addWebMessageListener(this, "VireoDownload", setOf("*")) {
+        WebViewCompat.addWebMessageListener(this, InjectedScript.nameOf("VireoDownload"), setOf("*")) {
                 _, message, sourceOrigin, isMainFrame, reply ->
             if (destroyed.get() || engine.view !== this) return@addWebMessageListener
             val document = downloadMessageDocument(isMainFrame, sourceOrigin, url?.toUri())
@@ -153,7 +154,7 @@ open class BrowserWebView(context: Context, internal val engine: WebViewPageEngi
     }
 
     private fun genericJsInjects(): String = pageScript ?: synchronized(Companion) {
-        pageScript ?: AdblockPageController.compact(
+        pageScript ?: InjectedScript.prepare(
             context.assets.open(GENERIC_INJECTS_ASSET).bufferedReader().use { it.readText() }
         ).also { pageScript = it }
     }
@@ -202,8 +203,10 @@ open class BrowserWebView(context: Context, internal val engine: WebViewPageEngi
         this.permissions.onAndroidPermissionsResult(permissions, grantResults, typeGeo, generation)
 
     fun onBlockerToggled(adblockEnabled: Boolean) {
-        youtubeAdblock.setEnabled(adblockEnabled)
+        // Document-start scripts run in this order: list scriptlets need the native JSON functions,
+        // which the YouTube filter wraps.
         adblockPage.setEnabled(adblockEnabled)
+        youtubeAdblock.setEnabled(adblockEnabled)
     }
 
     internal fun dismissAuthPrompt() = pageClient.dismissAuthPrompt()
@@ -225,7 +228,6 @@ open class BrowserWebView(context: Context, internal val engine: WebViewPageEngi
     companion object {
         const val TAG = "BrowserWebView"
         const val LOG_TAG = "VireoBrowserTV WebView"
-        private const val JS_INTERFACE_NAME = "VireoBrowserTVApp"
         private const val ASSET_BASE = "file:///android_asset/"
         private const val CERTIFICATE_WARNING_ASSET = "pages/warning-certificate.html"
         private const val GENERIC_INJECTS_ASSET = "generic_injects.js"

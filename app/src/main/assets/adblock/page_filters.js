@@ -5,19 +5,20 @@
 // resource templates, so nothing here uses eval() and page CSP cannot block it. The scriptlets
 // below are written for VireoBrowserTV from the behaviour documented in the uBlock Origin wiki
 // ("Resources Library"); they accept the same names and arguments as the filter lists.
-(function applyPageFilters(attempt, bridge) {
+(function applyPageFilters(attempt, bridge, json) {
     'use strict';
     // Capture the browser's bridge and remove it from the page's global scope, so page scripts can
     // neither detect the browser by it nor query the filter engine. Retries reuse the capture.
     bridge = bridge || window.VireoBrowserTVApp;
+    // Native JSON functions, before the page or a scriptlet can wrap them. Retries reuse them too.
+    json = json || { parse: JSON.parse, stringify: JSON.stringify };
     try { delete window.VireoBrowserTVApp; } catch (_) {}
-    if (window.__vireoPageFilters || window.__vireoPageFiltersWaiting) return;
-    if (window.VireoDownload) mark('VireoDownload', window.VireoDownload);
-    // Browser markers are not enumerable, so detectors that list window keys do not see them.
-    function mark(name, value) {
-        try {
-            Object.defineProperty(window, name, { value: value, writable: true, configurable: true, enumerable: false });
-        } catch (_) {}
+    var shared = __VIREO_SHARED__;
+    if (shared.pageFilters) return;
+    // The download channel of generic_injects.js leaves the page's global scope too.
+    if (window.VireoDownload) {
+        shared.download = window.VireoDownload;
+        try { delete window.VireoDownload; } catch (_) {}
     }
     if (!bridge || typeof bridge.pageFilters !== 'function') return;
     var href = String(location.href);
@@ -25,8 +26,8 @@
     // Tell the browser once that the user is watching media here: popups opened from then on must
     // not replace the player. Muted autoplay (ads, previews) and short clips do not count. Media
     // events do not bubble, so listen in the capture phase.
-    if (!window.__vireoMediaTracking && typeof bridge.mediaStarted === 'function' && typeof document.addEventListener === 'function') {
-        mark('__vireoMediaTracking', true);
+    if (!shared.mediaTracking && typeof bridge.mediaStarted === 'function' && typeof document.addEventListener === 'function') {
+        shared.mediaTracking = true;
         var onMedia = function (event) {
             var media = event && event.target;
             if (!media || media.paused || media.muted || media.volume === 0) return;
@@ -46,20 +47,19 @@
         // Only an explicit pending response is retried. One timer per document, bounded
         // to twelve retries (about 36 s); a valid empty result is final.
         if (attempt < 12) {
-            mark('__vireoPageFiltersWaiting', true);
+            shared.pageFilters = 'waiting';
             setTimeout(function () {
-                mark('__vireoPageFiltersWaiting', false);
-                applyPageFilters(attempt + 1, bridge);
+                shared.pageFilters = '';
+                applyPageFilters(attempt + 1, bridge, json);
             }, Math.min(100 * Math.pow(2, attempt), 5000));
         }
         return;
     }
-    mark('__vireoPageFilters', true);
-    // Native JSON functions, before the page or a scriptlet can wrap them.
-    var parseJson = JSON.parse, stringifyJson = JSON.stringify;
+    shared.pageFilters = 'ready';
+    var parseJson = json.parse, stringifyJson = json.stringify;
     var Reflect_ = window.Reflect, Proxy_ = window.Proxy;
     var defineProperty = Object.defineProperty, getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
-    var magic = 'vireo' + Math.floor(Math.random() * 1e9).toString(36);
+    var magic = 'e' + Math.floor(Math.random() * 1e9).toString(36);
     var noopFunc = function () {};
 
     // ---- helpers -------------------------------------------------------------------------
@@ -84,23 +84,7 @@
         return function (text) { return re.test(String(text)) !== not; };
     }
 
-    // V8 prints a Proxy as "function () { [native code] }": Function.prototype.toString answers
-    // the wrapped original's text instead, so detectors comparing it see the native method.
-    var masks = typeof WeakMap === 'function' ? new WeakMap() : null, toStringMasked = false;
-    function cloak(proxy, of) {
-        if (!masks) return proxy;
-        try { masks.set(proxy, Function.prototype.toString.call(of)); } catch (_) {}
-        if (!toStringMasked) {
-            toStringMasked = true;
-            var toString = Function.prototype.toString;
-            try {
-                Function.prototype.toString = cloak(new Proxy_(toString, { apply: function (target, self, args) {
-                    return masks.has(self) ? masks.get(self) : Reflect_.apply(target, self, args);
-                } }), toString);
-            } catch (_) {}
-        }
-        return proxy;
-    }
+    var cloak = shared.cloak;
 
     function wrapFunction(owner, name, handler) {
         var original = owner && owner[name];
@@ -120,18 +104,66 @@
     }
 
     // Constructed sheets are not inline styles: page CSP cannot block them. A page that assigns
-    // document.adoptedStyleSheets replaces the whole list, so the hiding sheets are kept in it.
-    var ownSheets = [];
-    function adopt(sheet) {
-        if (!ownSheets.length) wrapAccessor(window.Document && Document.prototype, 'adoptedStyleSheets', 'set', function (target, self, args) {
-            if (self === document && args[0] && typeof args[0] === 'object') {
-                var sheets = Array.from(args[0]);
-                args[0] = sheets.concat(ownSheets.filter(function (own) { return sheets.indexOf(own) === -1; }));
+    // document.adoptedStyleSheets replaces the whole list, so the hiding sheets are kept in it; and a
+    // page that reads it only finds its own, because the text of ours names every rule in use.
+    // The browser's own accessors are taken before any page script can replace them.
+    var ownSheets = [], pageSheets = [], sheetsView = null;
+    var nativeSheets = window.Document && getOwnPropertyDescriptor(Document.prototype, 'adoptedStyleSheets');
+    var Sheet = typeof CSSStyleSheet === 'function' && 'adoptedStyleSheets' in document ? CSSStyleSheet : null;
+    var insertRule = Sheet && Sheet.prototype.insertRule;
+    function setPageSheets(sheets) {
+        // The native setter checks the values: when it throws, nothing changes here either.
+        nativeSheets.set.call(document, sheets.concat(ownSheets));
+        pageSheets.length = 0;
+        for (var i = 0; i < sheets.length; i++) pageSheets[i] = sheets[i];
+    }
+    function guardSheets() {
+        if (sheetsView || !nativeSheets || !nativeSheets.set || !Proxy_ || !Reflect_) return;
+        pageSheets = Array.from(nativeSheets.get.call(document));
+        // As in the browser's own list: push() and splice() work, there are no gaps, only the last
+        // entry can be deleted and it cannot be frozen.
+        var traps = {
+            set: function (target, key, value) { return traps.defineProperty(target, key, { value: value }); },
+            preventExtensions: function () { return false; },
+            defineProperty: function (target, key, descriptor) {
+                var next = target.slice();
+                if (key === 'length') {
+                    if (!(descriptor.value <= target.length)) return false;
+                    if (descriptor.value === target.length) return true;
+                    next.length = descriptor.value;
+                } else if (typeof key === 'string' && /^\d+$/.test(key)) {
+                    if (Number(key) > target.length || !('value' in descriptor)) return false;
+                    next[key] = descriptor.value;
+                } else {
+                    if (getOwnPropertyDescriptor(target, key) || Object.keys(descriptor).length > 1) return Reflect_.defineProperty(target, key, descriptor);
+                    target[key] = descriptor.value;
+                    return true;
+                }
+                setPageSheets(next);
+                return true;
+            },
+            deleteProperty: function (target, key) {
+                if (typeof key !== 'string' || !/^\d+$/.test(key)) return Reflect_.deleteProperty(target, key);
+                if (Number(key) >= target.length) return true;
+                if (Number(key) !== target.length - 1) return false;
+                setPageSheets(target.slice(0, -1));
+                return true;
             }
-            return Reflect_.apply(target, self, args);
+        };
+        sheetsView = new Proxy_(pageSheets, traps);
+        wrapAccessor(Document.prototype, 'adoptedStyleSheets', 'get', function (target, self, args) {
+            return self === document ? sheetsView : Reflect_.apply(target, self, args);
         });
-        document.adoptedStyleSheets = document.adoptedStyleSheets.concat([sheet]);
+        wrapAccessor(Document.prototype, 'adoptedStyleSheets', 'set', function (target, self, args) {
+            if (self !== document || !args[0] || typeof args[0][Symbol.iterator] !== 'function') return Reflect_.apply(target, self, args);
+            setPageSheets(Array.from(args[0]));
+        });
+    }
+    function adopt(sheet) {
+        guardSheets();
         ownSheets.push(sheet);
+        if (sheetsView) setPageSheets(pageSheets.slice());
+        else document.adoptedStyleSheets = document.adoptedStyleSheets.concat([sheet]);
     }
 
     function stringOf(value) {
@@ -448,6 +480,20 @@
         });
     };
 
+    // Pages that enforce Trusted Types (YouTube) reject a plain string as a script's text.
+    var scriptPolicy = null;
+    function setNodeText(node, text) {
+        var types = window.trustedTypes;
+        if (String(node.nodeName).toLowerCase() === 'script' && types && typeof types.getPropertyType === 'function' &&
+            types.getPropertyType('script', 'textContent') === 'TrustedScript') {
+            try {
+                scriptPolicy = scriptPolicy || types.createPolicy(magic, { createScript: function (s) { return s; } });
+                text = scriptPolicy.createScript(text);
+            } catch (_) {} // The page's CSP names its allowed policies: the plain text may still be accepted.
+        }
+        try { node.textContent = text; } catch (_) {}
+    }
+
     function nodeTextRewriter(nodeName, pattern, replacement, extra) {
         var name = String(nodeName || '').toLowerCase();
         if (!name) return;
@@ -460,7 +506,7 @@
             if (String(node.nodeName || '').toLowerCase() === name) {
                 var text = node.textContent;
                 if (text && (!includes || includes.test(text)) && !(excludes && excludes.test(text)) && re.test(text)) {
-                    node.textContent = replacement === null ? '' : text.replace(global, replacement);
+                    setNodeText(node, replacement === null ? '' : text.replace(global, replacement));
                 }
             }
             if (typeof node.querySelectorAll === 'function') {
@@ -615,22 +661,33 @@
     /** Dot paths with "[]" or "*" for any array element / property. */
     function walkPath(root, path, remove) {
         var parts = path.split('.');
-        function walk(node, index) {
+        function walk(node, index, remove) {
             if (node === null || typeof node !== 'object') return false;
             var key = parts[index], last = index === parts.length - 1, found = false;
+            // uBO "[-]" and "{-}": remove each array item or property that contains the rest of the path.
+            if (key === '[-]' || key === '{-}') {
+                if (last || (key === '[-]') !== Array.isArray(node)) return false;
+                Object.keys(node).reverse().forEach(function (name) {
+                    if (!walk(node[name], index + 1, false)) return;
+                    found = true;
+                    if (!remove) return;
+                    if (key === '[-]') node.splice(name, 1); else delete node[name];
+                });
+                return found;
+            }
             if (key === '[]' || key === '*') {
                 var keys = Object.keys(node);
                 for (var i = 0; i < keys.length; i++) {
                     if (last) { found = true; if (remove) delete node[keys[i]]; }
-                    else if (walk(node[keys[i]], index + 1)) found = true;
+                    else if (walk(node[keys[i]], index + 1, remove)) found = true;
                 }
                 return found;
             }
             if (!Object.prototype.hasOwnProperty.call(node, key)) return false;
             if (last) { if (remove) delete node[key]; return true; }
-            return walk(node[key], index + 1);
+            return walk(node[key], index + 1, remove);
         }
-        return walk(root, 0);
+        return walk(root, 0, remove);
     }
 
     function pruner(prunePaths, requiredPaths) {
@@ -823,8 +880,8 @@
             var out;
             if (typeof raw === 'string') out = rewrite(xhrRewriters, details, raw);
             else if (raw !== null && typeof raw === 'object' && xhr.responseType === 'json') {
-                var text = rewrite(xhrRewriters, details, JSON.stringify(raw));
-                try { out = text === null ? null : JSON.parse(text); } catch (_) { out = null; }
+                var text = rewrite(xhrRewriters, details, stringifyJson(raw));
+                try { out = text === null ? null : parseJson(text); } catch (_) { out = null; }
             } else out = null;
             if (out === null) out = raw;
             results.set(xhr, { raw: raw, out: out });
@@ -847,9 +904,11 @@
         var prune = pruner(prunePaths, requiredPaths);
         return function (text) {
             var value;
-            try { value = JSON.parse(text); } catch (_) { return text; }
-            var before = JSON.stringify(value);
-            var after = JSON.stringify(prune(value));
+            // Not the page's JSON.parse: json-prune may have wrapped it, and an already pruned
+            // value would look unchanged and return the original text.
+            try { value = parseJson(text); } catch (_) { return text; }
+            var before = stringifyJson(value);
+            var after = stringifyJson(prune(value));
             return after === before ? text : after;
         };
     }
@@ -1329,17 +1388,19 @@
         var maxAge = parseInt(offsetSeconds, 10);
         try { writeCookie(name, encodeURIComponent(text), isNaN(maxAge) ? 31536000 : maxAge, path); } catch (_) {}
     };
-    scriptlets['trusted-set-cookie-reload'] = function (name, value, offsetSeconds, path) {
-        if (!name || value === undefined) return;
-        var text = encodeURIComponent(dynamicValue(String(value)));
-        var current = (document.cookie || '').split(/;\s*/).indexOf(encodeURIComponent(name) + '=' + text) !== -1;
-        if (current) return;
-        scriptlets['trusted-set-cookie'](name, value, offsetSeconds, path);
-        // Reload once: only when the cookie really changed, so this can never loop.
-        if ((document.cookie || '').split(/;\s*/).indexOf(encodeURIComponent(name) + '=' + text) !== -1) {
-            try { location.reload(); } catch (_) {}
-        }
-    };
+    function cookieReload(setter) {
+        return function (name, value, offsetSeconds, path) {
+            if (!name || value === undefined) return;
+            var pair = encodeURIComponent(name) + '=' + encodeURIComponent(dynamicValue(String(value)));
+            function present() { return (document.cookie || '').split(/;\s*/).indexOf(pair) !== -1; }
+            if (present()) return;
+            scriptlets[setter](name, value, offsetSeconds, path);
+            // Reload once: only when the cookie really changed, so this can never loop.
+            if (present()) { try { location.reload(); } catch (_) {} }
+        };
+    }
+    scriptlets['trusted-set-cookie-reload'] = cookieReload('trusted-set-cookie');
+    scriptlets['set-cookie-reload'] = cookieReload('set-cookie');
     scriptlets['remove-cookie'] = function (needle) {
         var matches = matcher(needle || '');
         function clear() {
@@ -1941,8 +2002,8 @@
         for (var x = 0; x < extraCss.length; x++) css += extraCss[x] + '\n';
         var adopted = false;
         try {
-            if (typeof CSSStyleSheet === 'function' && 'adoptedStyleSheets' in document) {
-                var sheet = new CSSStyleSheet();
+            if (Sheet) {
+                var sheet = new Sheet();
                 sheet.replaceSync(css);
                 adopt(sheet);
                 adopted = true;
@@ -1964,35 +2025,46 @@
         }
     }
 
-    // YouTube has its own dedicated filter (youtube_adblock.js); list scriptlets for it rely on
-    // trusted resources we do not ship and could fight with it.
-    var host = String(location.hostname).toLowerCase();
-    if (/(^|\.)youtube(-nocookie)?\.com$/.test(host)) return;
+    // YouTube also has a dedicated filter (youtube_adblock.js) that hides its ad containers: only the
+    // generic survey is skipped there. List scriptlets run, so its fixes arrive with the lists.
+    var youtube = /(^|\.)youtube(-nocookie)?\.com$/.test(String(location.hostname).toLowerCase());
 
     // Generic hiding (EasyList "##.ad-banner", "###sponsor"): like uBO, only the classes and ids
     // that really occur in the page are sent to the engine, in batches, each name once.
-    if (!data.generichide && typeof bridge.hiddenSelectors === 'function') {
-        var seenClasses = new Set(), seenIds = new Set(), budget = 4000;
-        var newClasses = [], newIds = [], queue = new Set(), scheduled = false, genericSheet = null, genericStyle = null;
+    if (!youtube && !data.generichide && typeof bridge.hiddenSelectors === 'function') {
+        var seenClasses = new Set(), seenIds = new Set(), seenClassTexts = new Set(), budget = 4000;
+        var attributeOf = Element.prototype.getAttribute;
+        var newClasses = [], newIds = [], queue = new Set(), scheduled = false, genericSheet = null, genericRules = 0, genericStyle = null;
         var genericWork = [], genericCursor = 0;
         var genericClock = typeof performance === 'object' && typeof performance.now === 'function' ?
             function () { return performance.now(); } : function () { return Date.now(); };
         var collect = function (el) {
-            var id = el.id;
-            if (typeof id === 'string' && id && !seenIds.has(id) && seenIds.size < budget && !/\s/.test(id)) {
+            var id = attributeOf.call(el, 'id');
+            if (id && !seenIds.has(id) && seenIds.size < budget && !/\s/.test(id)) {
                 seenIds.add(id); newIds.push(id);
             }
-            var list = el.classList;
-            if (!list) return;
+            // Rows and cards repeat the same class text: it is split once, and no classList object
+            // is created for each element of the page.
+            var classes = attributeOf.call(el, 'class');
+            if (!classes || seenClassTexts.has(classes)) return;
+            if (seenClassTexts.size < budget) seenClassTexts.add(classes);
+            var list = classes.split(/\s+/);
             for (var i = 0; i < list.length && seenClasses.size < budget; i++) {
-                if (!seenClasses.has(list[i])) { seenClasses.add(list[i]); newClasses.push(list[i]); }
+                if (list[i] && !seenClasses.has(list[i])) { seenClasses.add(list[i]); newClasses.push(list[i]); }
             }
         };
         var addGeneric = function (selectors) {
+            // Created with its first rule: adopting a sheet makes the browser recompute styles, and
+            // most frames never need one.
+            if (!genericSheet && !genericStyle) {
+                try {
+                    if (Sheet) { genericSheet = new Sheet(); adopt(genericSheet); }
+                } catch (_) { genericSheet = null; }
+            }
             for (var i = 0; i < selectors.length; i++) {
                 var rule = selectors[i] + '{display:none!important}';
                 try {
-                    if (genericSheet) { genericSheet.insertRule(rule, genericSheet.cssRules.length); continue; }
+                    if (genericSheet) { insertRule.call(genericSheet, rule, genericRules); genericRules++; continue; }
                 } catch (_) { continue; }
                 if (!genericStyle) {
                     var root = document.head || document.documentElement;
@@ -2024,7 +2096,8 @@
                 });
             }
             var deadline = genericClock() + 4, visited = 0;
-            while (genericCursor < genericWork.length && visited < 256 && genericClock() < deadline) {
+            // Reading the clock costs more than reading an element, so it is read every 16 elements.
+            while (genericCursor < genericWork.length && visited < 256 && (visited % 16 || genericClock() < deadline)) {
                 var work = genericWork[genericCursor];
                 if (work.node) { collect(work.node); work.node = null; visited++; }
                 var next = work.iterator ? work.iterator.nextNode() : work.fallback[work.index++];
@@ -2061,12 +2134,8 @@
             }
             queue.add(node);
         };
-        try {
-            if (typeof CSSStyleSheet === 'function' && 'adoptedStyleSheets' in document) {
-                genericSheet = new CSSStyleSheet();
-                adopt(genericSheet);
-            }
-        } catch (_) { genericSheet = null; }
+        // The sheet may come much later; the page must not keep an accessor that would show it.
+        guardSheets();
         onReady(function () {
             if (!document.documentElement) return;
             enqueue(document.documentElement);

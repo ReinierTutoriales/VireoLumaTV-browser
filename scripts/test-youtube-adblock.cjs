@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const compact = s => s.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0 && !l.startsWith('//')).join('\n');
-const source = compact(fs.readFileSync('app/src/main/assets/youtube_adblock.js', 'utf8'));
+const { asset, shared } = require('./injected-asset.cjs');
+const source = asset('youtube_adblock.js');
 function page(host = 'www.youtube.com', protocol = 'https:') {
     const context = vm.createContext({assert, location: {hostname: host, protocol,
         href: protocol + '//' + host + '/watch?v=one'}, URL, console});
@@ -30,6 +30,9 @@ function page(host = 'www.youtube.com', protocol = 'https:') {
                 return JSON.stringify(this.value);
             }
         }
+        var replaced = () => [JSON.parse, Response.prototype.json, Response.prototype.text,
+            Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'response').get];
+        var nativeText = replaced().map((f) => Function.prototype.toString.call(f));
         var originalParse = JSON.parse;
         var originalResponseText = Response.prototype.text;
         var payload = () => ({playabilityStatus: {status: 'OK'}, videoDetails: {videoId: 'one'},
@@ -42,6 +45,7 @@ function page(host = 'www.youtube.com', protocol = 'https:') {
 }
 (async () => {
     const context = page();
+    Object.defineProperty(context, 'testState', {value: shared(context), enumerable: false});
     await vm.runInContext(`
         (async () => {
             var parsed = JSON.parse(JSON.stringify(payload()));
@@ -58,9 +62,7 @@ function page(host = 'www.youtube.com', protocol = 'https:') {
             var unrelated = JSON.parse('{"playerAds":[1],"title":"ordinary data"}');
             assert.equal(unrelated.playerAds.length, 1);
             assert.throws(() => JSON.parse('{'), SyntaxError);
-            for (const f of [JSON.parse, Response.prototype.json, Response.prototype.text,
-                    Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'response').get])
-                assert.match(Function.prototype.toString.call(f), /\\[native code\\]/, 'Replaced functions still read as native');
+            assert.deepEqual(replaced().map((f) => Function.prototype.toString.call(f)), nativeText, 'Replaced functions print as the original');
             assert.equal(JSON.parse.name, 'parse');
             assert.equal(JSON.parse('{"n":1}', (key, value) => key === 'n' ? 2 : value).n, 2);
             ytInitialPlayerResponse = payload();
@@ -69,6 +71,13 @@ function page(host = 'www.youtube.com', protocol = 'https:') {
             assert.equal(originalParse(ytplayer.config.args.player_response).adPlacements, undefined);
             assert.equal((await new Response(endpoint, payload()).json()).playerAds, undefined);
             assert.equal(originalParse(await new Response(endpoint, payload()).text()).adSlots, undefined);
+            // get_watch wraps the player response in an array; the lists clean it with $replace, which WebView lacks.
+            var watch = 'https://www.youtube.com/youtubei/v1/get_watch?key=abc';
+            var watched = (await new Response(watch, [{playerResponse: payload()}, {contents: 1}]).json());
+            assert.equal(watched[0].playerResponse.adPlacements, undefined);
+            assert.equal(watched[0].playerResponse.videoDetails.videoId, 'one');
+            assert.equal(watched[1].contents, 1);
+            assert.equal(originalParse(await new Response(watch, [{playerResponse: payload()}]).text())[0].playerResponse.adSlots, undefined);
             var other = 'https://www.youtube.com/youtubei/v1/browse';
             assert.equal((await new Response(other, payload()).json()).playerAds.length, 1);
             assert.equal(originalParse(await new Response('https://other.test/youtubei/v1/player', payload()).text()).adSlots.length, 1);
@@ -80,13 +89,14 @@ function page(host = 'www.youtube.com', protocol = 'https:') {
             assert.throws(() => xhrJson.responseText, /InvalidStateError/);
             assert.equal(originalParse(new XMLHttpRequest(other, payload()).responseText).adSlots.length, 1);
             assert.equal(styles.length, 1);
-            __vireoYouTubeAdblock.setEnabled(false);
+            const youtube = testState.youtube;
+            youtube.setEnabled(false);
             assert.equal(styles[0].disabled, true);
             assert.equal(JSON.parse(JSON.stringify(payload())).adSlots.length, 1);
             assert.equal((await new Response(endpoint, payload()).json()).playerAds.length, 1);
             ytInitialPlayerResponse = payload();
             assert.equal(ytInitialPlayerResponse.playerAds.length, 1);
-            __vireoYouTubeAdblock.setEnabled(true);
+            youtube.setEnabled(true);
             assert.equal(styles[0].disabled, false);
             assert.equal(ytInitialPlayerResponse.playerAds, undefined);
         })()
@@ -97,7 +107,7 @@ function page(host = 'www.youtube.com', protocol = 'https:') {
     assert.equal(vm.runInContext('styles.length', context), 1);
     for (const host of ['m.youtube.com', 'www.youtube-nocookie.com']) {
         const allowed = page(host);
-        assert.equal(vm.runInContext('typeof __vireoYouTubeAdblock', allowed), 'object');
+        assert.equal(typeof shared(allowed).youtube, 'object');
     }
     for (const [host, protocol] of [['youtube.com.evil.test', 'https:'], ['notyoutube.com', 'https:'],
             ['example.test', 'https:'], ['www.youtube.com', 'http:']]) {

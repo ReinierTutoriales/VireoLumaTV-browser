@@ -1,13 +1,15 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const vm = require('node:vm');
-const source = fs.readFileSync('app/src/main/assets/window_open_decoy.js', 'utf8');
+const { asset } = require('./injected-asset.cjs');
+const source = asset('window_open_decoy.js');
 
 function page(openResult) {
     const context = vm.createContext({assert});
     vm.runInContext(`window = globalThis; var calls = 0;
         window.open = function open() { calls++; return OPEN_RESULT; };`.replace('OPEN_RESULT', openResult), context);
+    const before = vm.runInContext('Reflect.ownKeys(window).length', context);
     vm.runInContext(source, context);
+    assert.equal(vm.runInContext('Reflect.ownKeys(window).length', context), before, 'Nothing is left in window');
     return context;
 }
 
@@ -31,7 +33,6 @@ vm.runInContext(`
     assert.equal(Function.prototype.toString.call(window.open).indexOf('function open() { calls++;'), 0);
     assert.equal(window.open.name, 'open');
     assert.equal(Function.prototype.toString.call(Function.prototype.toString), 'function toString() { [native code] }');
-    assert.equal(Object.keys(window).indexOf('__vireoOpenDecoy'), -1);
 `, c);
 
 // Allowed popup: the real window is returned untouched.

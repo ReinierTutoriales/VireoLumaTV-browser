@@ -96,6 +96,7 @@
     <string name="blocker_never">никогда</string>
     <string name="blocker_last_update">Последнее обновление</string>
     <string name="blocker_update_lists">Обновить списки фильтров</string>
+    <string name="blocker_youtube_rules">Применять правила списков фильтров на YouTube</string>
     <string name="blocker_updating">Обновление списков фильтров…</string>
     <string name="blocker_updated">Списки фильтров обновлены</string>
     <string name="blocker_partial">Часть списков обновлена; остальные используют сохранённые правила.</string>

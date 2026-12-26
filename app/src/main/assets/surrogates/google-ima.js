@@ -6,7 +6,7 @@
 (function () {
     'use strict';
     var w = window;
-    if (w.google && w.google.ima && w.google.ima.__vireo) return;
+    if (w.google && w.google.ima && w.google.ima.AdsLoader) return;
     function noop() {}
 
     function Emitter() { this._listeners = {}; }
@@ -154,7 +154,6 @@
     CompanionAdSelectionSettings.SizeCriteria = { IGNORE: 'IgnoreSize', SELECT_EXACT_MATCH: 'SelectExactMatch', SELECT_NEAR_MATCH: 'SelectNearMatch' };
 
     var ima = {
-        __vireo: true,
         VERSION: '3.600.0',
         AdDisplayContainer: AdDisplayContainer,
         AdError: AdError,

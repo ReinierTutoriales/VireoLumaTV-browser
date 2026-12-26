@@ -3,7 +3,7 @@ package com.reiniertutoriales.vireobrowsertv.webengine.webview
 object PageScripts {
     const val HOLD_SCRIPT = """
 (function() {
-    var element = window.VIREOBROWSERTV_activeElement;
+    var element = __VIREO_SHARED__.activeElement;
     if (!element || !element.isConnected) return null;
     var link = typeof element.closest === 'function' ? element.closest('a[href]') : null;
     if (link) return link.href;

@@ -390,13 +390,91 @@ Las mutaciones cosméticas se agrupan por elemento y subárbol para evitar recor
 repetidamente el mismo árbol dentro del lote de 250 ms. Se conservan las clases,
 IDs, scriptlets, el límite existente de nombres y las posteriores mutaciones.
 La prueba sintética de 100 avisos reduce 100 recorridos de ese subárbol a uno;
-no es una medición de FPS, memoria ni tiempo en TV. YouTube móvil conserva su
-filtro dedicado, fuera de esta ruta de ocultación genérica.
+no es una medición de FPS, memoria ni tiempo en TV. YouTube conserva su filtro
+dedicado, fuera de esta ruta de ocultación genérica, y aplica además los scriptlets
+de las listas (2026-12-26): así un cambio de YouTube se corrige sin publicar un APK.
+Ajustes permite desactivar solo esos scriptlets; el filtro dedicado sigue activo.
+`page_filters.js` se registra antes que `youtube_adblock.js`, que envuelve las
+funciones JSON. Pruebas: `scripts/test-page-filters.cjs`,
+`scripts/test-youtube-adblock.cjs`, `YouTubeAdblockControllerTest`, `MainSettingsFocusTest`.
 
 Guías oficiales: https://developer.android.com/topic/architecture/data-layer/offline-first
 (local antes de red) y https://developer.android.com/topic/performance/threads
 (trabajo costoso fuera de Main). Medición física de arranque, app/renderer y sitios
 reales pendiente; no añadir timers, precargas o cambios de límites por intuición.
+
+## Cobertura en toda la web con coste de TV (2026-12-26)
+
+Cada fila indica qué se cambió, por qué y con qué se comprobó. Las medidas son del motor
+nativo en x86, no de una TV; en TV quedan pendientes memoria, arranque y sitios reales.
+
+| Cambio | Motivo | Comprobación |
+|---|---|---|
+| Listas AdGuard Base (sin EasyList) y AdGuard español/portugués | Cubren hosts publicitarios que las siete listas no bloquean: 95,9 % frente a 46,4 % en 4.914 hosts. La muestra es del propio catálogo de AdGuard; en la de otra lista (HaGeZi Pro) la mejora es de 35,6 % a 36,1 % | Medición con las listas de ese día |
+| Las reglas que bloquean un servidor entero (`||host^`, sola o con una de `$third-party`, `$popup`, `$all`, `$document`) se guardan en una tabla de números (`native/adblock-jni/src/hosts.rs`) | Son más de la mitad de las reglas de red y el motor guardaba un registro completo por cada una. Ahorra memoria sin quitar ninguna regla. Las excepciones y los reemplazos los sigue decidiendo el motor | 430.496 peticiones con las nueve listas reales, la mitad solo ventanas emergentes, páginas y scripts: cero diferencias con el motor sin tabla. Prueba Rust `hostname_rules_decide_as_the_engine_does_and_survive_the_cache` |
+| Las dos listas son opcionales y no van en el APK | Si su servidor falla, las otras siete deben actualizarse igual. Se piden de nuevo a las seis horas. Sin la primera descarga, la cobertura es la anterior | `AdblockUpdateTest` |
+| No tienen permiso para scriptlets `trusted-*` | Solo lo tienen las listas de uBlock Origin, como en uBlock Origin | `RustAdBlockEngineTest` |
+| `set-cookie-reload`, `prevent-refresh` y `close-window` | Las listas de AdGuard los nombran y sin ellos esas reglas no hacen nada. `set-cookie-reload` recarga una vez y solo admite valores inofensivos | `scripts/test-page-filters.cjs` |
+| Los scripts del navegador no dejan ningún nombre en `window` (`InjectedScript.SHARED`) | Con la app abierta en un emulador, una página encontraba 14 nombres nuestros: fijos en la 3.1.13, aleatorios después, pero igual de anómalos. El estado compartido es ahora la respuesta de `Function.prototype.toString` a una función con nombre aleatorio, y el canal de descargas se retira de la página como ya se hacía con el de filtros | `scripts/test-*.cjs`, `InjectedScriptTest`, `YouTubeAdblockControllerTest` |
+| Las funciones de vídeo y de YouTube que se sustituyen muestran el texto original | `canPlayType`, `isTypeSupported`, `JSON.parse` en YouTube y otras respondían `function () { [native code] }`, sin su nombre: bastaba leerlas para saber que estaban cambiadas | `scripts/test-media-policy.cjs`, `scripts/test-youtube-adblock.cjs` |
+| La página no ve la hoja que oculta anuncios al leer `document.adoptedStyleSheets`, y la hoja genérica se crea con su primera regla | El texto de esa hoja nombraba todas las reglas en uso: un detector solo tenía que leerlo. Crear la hoja tarde evita trabajo en los iframes sin nada que ocultar | `scripts/test-page-filters.cjs`. En Chromium, 31 operaciones sobre la lista (añadir, quitar, ordenar, valores erróneos) responden como sin bloqueador, salvo el texto de un `TypeError` |
+| El recorrido de clases e identificadores lee atributos en vez de `classList`, separa una vez cada texto repetido y consulta el reloj cada 16 elementos | Era casi todo el JavaScript que el bloqueador ejecuta en una página. Leer el reloj costaba más que leer el elemento, y `classList` crea un objeto por cada uno | `scripts/test-page-filters.cjs` y la tabla de coste al navegar |
+| El sustituto de Google Publisher Tag responde «sin anuncio» | Antes no avisaba nunca: las páginas que esperan `slotRenderEnded` se quedaban esperando, y faltaban valores (`enums`, `_loaded_`) que delatan al sustituto | `scripts/test-adblock-surrogates.cjs` |
+
+Coste en el motor:
+
+| | Siete listas, antes | Nueve listas, sin la tabla | Nueve listas, con la tabla |
+|---|---|---|---|
+| Motor serializado | 9.335 KB | 13.808 KB | 9.857 KB |
+| Pico de memoria al compilar | +40 MB | +65 MB | +57 MB |
+| Tiempo de compilación | 296 ms | 367-497 ms | 250-387 ms |
+
+Coste al navegar, en Chromium con la CPU cuatro veces más lenta, una página de 9.000 elementos y
+ocho iframes, mediana de nueve cargas alternadas:
+
+| | Antes | Ahora |
+|---|---|---|
+| JavaScript durante la carga | 131 ms | 83 ms |
+| De ello, antes del primer script de la página | 34 ms | 29 ms |
+
+El trabajo en cada iframe (unos 11 ms) y el cálculo de estilos no cambian de forma medible. Se probó a agrupar los selectores
+`[class^="…"]` con `:is()`: la diferencia (unos 3 ms de 33) quedaba dentro de la variación entre
+ejecuciones y no se incorporó.
+
+Se descartó recortar las reglas de ocultación de AdGuard Base (decisión del propietario, 2026-12-26):
+ahorraba 2 MB, pero dejaba a la vista anuncios que sirve la propia página. El tiempo por petición
+varía entre ejecuciones más que entre configuraciones, así que no se afirma mejora ni pérdida de
+velocidad al navegar.
+
+Con la app abierta en emuladores de Android 16 (WebView 133), alternando versiones en el mismo
+emulador, nueve cargas de cada web (Infobae, Marca, Daily Mail y Speedtest; suma de medianas):
+
+| | 3.1.13 | Esta rama | Sin bloqueador |
+|---|---|---|---|
+| Peticiones que llegan a la red | 380 | 385 | 1.375 |
+| Datos descargados | 11,2 MB | 11,2 MB | 21,3 MB |
+| JavaScript ejecutado | 4,8 s | 4,9 s | 14,8 s |
+| Trabajo total de la página | 13,1 s | 12,5 s | 34,7 s |
+| Memoria del proceso de la app (mediana) | 115 MB | 122 MB | 144 MB |
+
+La rama no navega más rápido que la 3.1.13: las diferencias entre ambas están dentro de la variación.
+El abaratamiento del recorrido solo se nota en la página de prueba. Las dos listas nuevas cuestan unos
+7 MB en la app. El script de la prueba está en la rama `auditoria/app-en-emulador`. YouTube, Fandom y
+los sitios con DataDome rechazan a los servidores de GitHub también sin bloqueador, y quedan sin probar.
+
+Lo que una página todavía puede detectar: que un elemento con nombre de anuncio está oculto, y las
+funciones sustituidas (también la lectura de `adoptedStyleSheets`) si las compara con las de un
+iframe limpio. WebView no ofrece un modo de evitarlo sin perder esas funciones.
+
+Qué se escapa todavía, contrastado con catálogos ajenos a las listas del navegador:
+
+- De 30 direcciones habituales de anuncios y rastreo se bloquean 27.
+- De los 12.785 hosts de HaGeZi Pro que no se bloquean, los revisados son sobre todo tiendas falsas,
+  suplantaciones, casinos y telemetría de teléfonos, no anuncios incrustados en páginas.
+- El catálogo de Disconnect incluye 499 hosts de Admiral, un proveedor de avisos contra
+  bloqueadores, que no se bloquean por nombre. uBlock Origin los trata con scriptlets por sitio, que
+  ya se aplican; bloquear los hosts puede activar su aviso de reserva y aquí no hay forma de probarlo
+  en sitios reales, así que no se añaden.
 
 ## Segunda auditoría de código (2026-12-23)
 
@@ -419,6 +497,9 @@ reales pendiente; no añadir timers, precargas o cambios de límites por intuici
   `scripts/test-webview-controls.cjs`.
 - Los archivos cebo de `adblockanalytics.com` se cargan: no son anuncios y bloquearlos delata al
   navegador. Prueba: `AdblockDecisionCacheTest`.
+- Las reglas de un reproductor incrustado se aplican a las peticiones de su propio iframe, y las
+  excepciones genéricas `#@#` de las listas dejan visibles los elementos cebo. Pruebas:
+  `AdblockRequestClassifierTest`, `RustAdBlockEngineTest` y las pruebas Rust del puente.
 - Un fallo de red o del servidor no cambia la pantalla que conocen los teléfonos vinculados; sus
   órdenes solo llegan a la pestaña del envío, y una pausa durante la carga se respeta. Pruebas:
   `LoungeSessionTest`, `YouTubeCastReceiverTest`, `DlnaPlayerDialogTest`.

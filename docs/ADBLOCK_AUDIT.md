@@ -29,12 +29,22 @@ meanwhile. If the cache is unusable, saved text rebuilds it without network acce
 Sub-list composition enforces the same per-list limit as recovery
 and shares a combined budget across subscriptions.
 
+The two AdGuard lists are the builds uBlock Origin subscribes to in its
+[assets.json](https://github.com/gorhill/uBlock/blob/master/assets/assets.json), with
+their source repository as mirror. They are optional: not bundled, last in the shared
+budget, and their absence never holds back the other seven. Reasons and measurements are in the 2026-12-26
+section of `REGRESSION_POLICY.md`.
+
 The default lists are refreshed daily; Quick fixes alone can be revalidated
 after eight hours. No fetch is scheduled in the background. Changing blocking
 globally applies to new requests immediately; reloading to clear an existing
 document's styles and scriptlets is an explicit choice.
 
-The VIRO2 container keeps the same layout. DAT v11 replaces v10.
+The VIRO4 container holds the generic exceptions and the hostname tables; its engine
+payload is DAT v11. Rules that block a whole hostname (`||host^`, alone or
+with `$third-party`, `$popup`, `$all` or `$document`) are more than half of the default network rules. `hosts.rs` keeps each one as a
+64-bit number and reports a match to the engine as an already matched rule, so
+exceptions, `$important` and redirects are still decided there.
 The bridge reads the main section into an owned buffer and transfers it
 to the engine, which can use aligned data directly. Earlier DAT versions
 require rebuilding from saved rules.
@@ -58,8 +68,37 @@ require rebuilding from saved rules.
 - Chrome WebView does not expose the response-rewriting surface of an extension.
   The bridge returns allow/block/local replacement, not rewritten URLs, modified
   CSP or response headers. It does not apply HTML filters or every uBO scriptlet.
-  The dedicated YouTube script is separate; no blanket blocking or speed claim
+  The dedicated YouTube script also covers `get_watch`, which the lists clean with
+  `$replace`. List scriptlets run on YouTube beside it and can be turned off in
+  Settings; no blanket blocking or speed claim
   follows from a passing build.
+
+- Subresource rules use the requesting frame's site, taken from the `Referer` that
+  [WebView adds to intercepted requests](https://github.com/chromium/chromium/blob/main/android_webview/browser/network_service/aw_proxying_url_loader_factory.cc).
+  A request without a web Referer uses the tab's page. A cross-origin stylesheet is the
+  Referer of its own images and fonts, so those are matched against the stylesheet's site.
+- The bridge keeps valid uBlock Origin syntax that adblock-rust 0.14.0 rejects: generic
+  `#@#selector` exceptions, `reason=`, the `_` separator and scriptlet arguments with an
+  unmatched quote.
+
+## Upstream review, 2026-12-26
+
+The default lists (uAssets `master` of that date, EasyList files of the bundled baseline)
+hold 171,709 rules after `!#if`. Leaving out `$denyallow=`, which `scoped.rs` handles,
+adblock-rust rejected 567 of them before this change and 454 after it. The rest need
+response bodies, response headers, the server's IP address or URL rewriting
+(`##^`, `replace=`, `header=`, `ipaddress=`, `removeparam=`, `urlskip=`), which
+WebView interception does not provide, or are malformed.
+
+Of the 10,144 scriptlet rules, three name a scriptlet that is not implemented:
+`mpegdash-prune`, `zee-media-video` and `fingerprint2`, one rule each.
+
+Unreleased upstream work, not adopted:
+
+- adblock-rust `fix/hostkeys` and `fix/network-domain-collisions` compare the hostname
+  after a hash match, so a crafted hostname cannot receive another site's rules.
+- adblock-rust `replace_option` parses `$replace`, which needs response bodies.
+- uBlock Origin 1.78.3 betas change its extension matcher and static network engine.
 
 ## DOM regression coverage
 

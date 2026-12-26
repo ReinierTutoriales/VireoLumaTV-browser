@@ -102,6 +102,6 @@ class CertificateWarningPageTest {
 
     private companion object {
         /** Defined only by generic_injects.js. */
-        const val MEDIA_SCRIPT = "vireoBrowserTVTogglePlayback"
+        const val MEDIA_SCRIPT = "shared.togglePlayback"
     }
 }

@@ -1,7 +1,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const source = fs.readFileSync('app/src/main/assets/generic_injects.js', 'utf8');
+const { asset } = require('./injected-asset.cjs');
+const source = asset('generic_injects.js');
 const CHUNK = 512 * 1024;
 
 // Legacy providers have no frame identity: no VireoDownload channel means no interception at all.

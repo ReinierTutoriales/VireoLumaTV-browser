@@ -5,15 +5,22 @@ import java.util.Locale
 
 /** WebView exposes request headers, not the response MIME type. Prefer destination over Accept. */
 internal object AdblockRequestClassifier {
-    fun pageContext(url: Uri, currentPage: Uri, mainFrame: Boolean): Uri =
-        if (mainFrame) url else currentPage
+    /**
+     * The document a request belongs to. Filter options such as `domain=` and `third-party` refer to
+     * the frame that made it, not to the tab: WebView names that frame only in the Referer. Without
+     * one (`no-referrer`) the tab's page is used.
+     */
+    fun pageContext(url: Uri, currentPage: Uri, mainFrame: Boolean, headers: Map<String, String>): Uri =
+        if (mainFrame) url else webReferer(headers) ?: currentPage
 
     /**
      * A service worker's request belongs to no tab: its site is the web Referer (the worker or the
      * page that started the fetch). Without one the site is unknown (null); guessing would decide
      * first- or third-party rules wrongly.
      */
-    fun serviceWorkerContext(headers: Map<String, String>): Uri? {
+    fun serviceWorkerContext(headers: Map<String, String>): Uri? = webReferer(headers)
+
+    private fun webReferer(headers: Map<String, String>): Uri? {
         val referer = headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value
             ?.let(Uri::parse)
         return referer?.takeIf { (it.scheme == "https" || it.scheme == "http") && !it.host.isNullOrEmpty() }

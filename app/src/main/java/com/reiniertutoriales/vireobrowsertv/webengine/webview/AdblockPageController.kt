@@ -4,6 +4,7 @@ import android.webkit.WebView
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.reiniertutoriales.vireobrowsertv.adblock.InjectedScript
 
 /**
  * Adblock scripts registered at document start in every frame (players usually live in iframes):
@@ -17,22 +18,13 @@ internal class AdblockPageController(private val view: WebView) {
 
     private fun scripts(): List<String> = sources ?: synchronized(Companion) {
         sources ?: listOf("window_open_decoy.js", "adblock/page_filters.js")
-            .map { path -> compact(view.context.assets.open(path).bufferedReader().use { it.readText() }) }
+            .map { path -> InjectedScript.prepare(view.context.assets.open(path).bufferedReader().use { it.readText() }) }
             .also { sources = it }
     }
 
     companion object {
         // Shared by every WebView: the text is parsed in each frame, so it is read and trimmed once.
         @Volatile private var sources: List<String>? = null
-
-        /**
-         * Drops indentation and whole-line comments (about a quarter of the text). Safe for these
-         * assets: they contain no multi-line strings or template literals, and line breaks are kept.
-         */
-        internal fun compact(script: String): String = script.lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && !it.startsWith("//") }
-            .joinToString("\n")
     }
 
     fun setEnabled(value: Boolean) {

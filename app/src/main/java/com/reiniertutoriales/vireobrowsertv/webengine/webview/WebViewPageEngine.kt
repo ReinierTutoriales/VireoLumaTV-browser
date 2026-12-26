@@ -1,5 +1,6 @@
 package com.reiniertutoriales.vireobrowsertv.webengine.webview
 
+import com.reiniertutoriales.vireobrowsertv.adblock.InjectedScript
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -138,14 +139,14 @@ class WebViewPageEngine(val tab: BrowserTab) : PageEngine {
     /** Calls the function generic_injects.js defines for the page's main video. */
     override fun media(command: MediaCommand) {
         val call = when (command) {
-            MediaCommand.PLAY_PAUSE -> "vireoBrowserTVTogglePlayback()"
-            MediaCommand.PLAY -> "vireoBrowserTVPlay()"
-            MediaCommand.PAUSE -> "vireoBrowserTVPause()"
-            MediaCommand.STOP -> "vireoBrowserTVStopPlayback()"
-            MediaCommand.REWIND -> "vireoBrowserTVRewind()"
-            MediaCommand.FAST_FORWARD -> "vireoBrowserTVFastForward()"
+            MediaCommand.PLAY_PAUSE -> "togglePlayback"
+            MediaCommand.PLAY -> "play"
+            MediaCommand.PAUSE -> "pause"
+            MediaCommand.STOP -> "stopPlayback"
+            MediaCommand.REWIND -> "rewind"
+            MediaCommand.FAST_FORWARD -> "fastForward"
         }
-        webView?.evaluateJavascript(call, null)
+        webView?.evaluateJavascript(InjectedScript.prepare("__VIREO_SHARED__.$call()"), null)
     }
 
     override fun attach(window: PageWindow, parent: ViewGroup) {
@@ -228,7 +229,7 @@ class WebViewPageEngine(val tab: BrowserTab) : PageEngine {
         // hidden page when it closes.
         if (fullscreenView != null) return
         val view = webView ?: return
-        view.evaluateJavascript(PageScripts.HOLD_SCRIPT) { json ->
+        view.evaluateJavascript(InjectedScript.prepare(PageScripts.HOLD_SCRIPT)) { json ->
             if (webView !== view || container == null) return@evaluateJavascript
             // The answer is JSON, not a raw address.
             val link = runCatching { JSONTokener(json).nextValue() as? String }.getOrNull()
@@ -244,7 +245,11 @@ class WebViewPageEngine(val tab: BrowserTab) : PageEngine {
     // The page's side, called by BrowserWebView and its clients.
 
     /** Element hiding and scriptlets for a document of this tab, any frame (JavaBridge thread). */
-    fun pageFilters(url: String): String = if (adblockEnabled) pageFiltersProvider?.invoke(url).orEmpty() else ""
+    fun pageFilters(url: String): String {
+        val filters = if (adblockEnabled) pageFiltersProvider?.invoke(url).orEmpty() else ""
+        return if (AppContext.config.youtubeListRules || !YouTubeAdblockController.isYouTube(url)) filters
+        else YouTubeAdblockController.withoutScriptlets(filters)
+    }
 
     fun hiddenSelectors(url: String, classes: String, ids: String): String =
         if (adblockEnabled) hiddenSelectorsProvider?.invoke(url, classes, ids) ?: "[]" else "[]"
@@ -266,10 +271,11 @@ class WebViewPageEngine(val tab: BrowserTab) : PageEngine {
         val url = request.url
         val mainFrame = request.isForMainFrame
         val method = request.method ?: "GET"
+        val headers = request.requestHeaders.orEmpty()
         return target.adVerdict(
             url,
-            AdblockRequestClassifier.classify(url, request.requestHeaders, mainFrame, method),
-            AdblockRequestClassifier.pageContext(url, page, mainFrame),
+            AdblockRequestClassifier.classify(url, headers, mainFrame, method),
+            AdblockRequestClassifier.pageContext(url, page, mainFrame, headers),
             method,
         )
     }

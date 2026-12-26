@@ -56,14 +56,15 @@ object AdblockResources {
         "trusted-set-session-storage-item" to emptyList(),
         "trusted-set-local-storage-item" to emptyList(),
         "trusted-set-cookie" to emptyList(),
+        "set-cookie-reload" to emptyList(),
         "trusted-set-cookie-reload" to emptyList(),
         "remove-cookie" to listOf("cookie-remover"),
         "set-attr" to emptyList(),
         "trusted-set-attr" to emptyList(),
         "href-sanitizer" to emptyList(),
-        "refresh-defuser" to emptyList(),
+        "refresh-defuser" to listOf("prevent-refresh"),
         "disable-newtab-links" to emptyList(),
-        "window-close-if" to emptyList(),
+        "window-close-if" to listOf("close-window"),
         "alert-buster" to emptyList(),
         "no-requestAnimationFrame-if" to listOf("norafif", "requestAnimationFrame-defuser", "prevent-requestAnimationFrame"),
         "prevent-canvas" to emptyList(),
@@ -111,7 +112,7 @@ object AdblockResources {
         fun binary(name: String, mime: String, base64Body: String, vararg aliases: String) =
             list.put(resource(name, aliases.toList(), JSONObject().put("mime", mime), base64Body))
         fun asset(name: String, path: String, vararg aliases: String) = text(name, "application/javascript",
-            context.assets.open(path).bufferedReader().use { it.readText() }, *aliases)
+            InjectedScript.prepare(context.assets.open(path).bufferedReader().use { it.readText() }), *aliases)
         fun media(name: String, mime: String, path: String, vararg aliases: String) =
             binary(name, mime, base64(context.assets.open(path).use { it.readBytes() }), *aliases)
 
@@ -153,6 +154,16 @@ object AdblockResources {
             "window.apstag={init:noop,setDisplayBids:noop,targetingKeys:function(){return[]}," +
             "fetchBids:function(c,cb){if(typeof cb==='function')setTimeout(function(){cb([])},1)}};})();",
             "amazon-adsystem.com/aax2/amzn_ads.js")
+        // Ad loaders whose absence their sites report as an ad blocker.
+        text("nitropay_ads.js", "application/javascript",
+            "(function(){if(!window.nitroAds)window.nitroAds={createAd:function(){},queue:[]};})();")
+        text("adthrive_abd.js", "application/javascript", "(function(){document.cookie='__adblocker=false; path=/; expires='+" +
+            "new Date(Date.now()+30000).toUTCString();})();")
+        // Its callers use dozens of generated method names: every one answers with an inert function.
+        text("hd-main.js", "application/javascript",
+            "(function(){var noop=function(){};window.L=window.J=new Proxy({},{get:function(){return noop}});})();")
+        text("sensors-analytics.js", "application/javascript", "(function(){var noop=function(){};" +
+            "window.sensorsDataAnalytic201505={init:noop,quick:noop,register:noop,track:noop};})();")
 
         val redirectScriptlets = mapOf(
             "popads-dummy" to "try{delete window.PopAds;delete window.popns;" +

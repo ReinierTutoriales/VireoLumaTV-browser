@@ -243,6 +243,30 @@ class RustAdBlockEngineTest {
         } finally { blocker.release() }
     }
 
+    @Test fun adLoadersThatSitesUseAsDetectorsAreReplaced() {
+        val names = listOf("nitropay_ads.js", "adthrive_abd.js", "hd-main.js", "sensors-analytics.js")
+        val blocker = engine.compile(names.joinToString("\n") { "||cdn.example/$it\$script,redirect=$it" })!!
+        try {
+            for (name in names) {
+                val answer = blocker.verdict(Uri.parse("https://cdn.example/$name"), "script", page)
+                assertTrue(name, answer.redirect.orEmpty().startsWith("data:application/javascript;base64,"))
+            }
+        } finally { blocker.release() }
+    }
+
+    @Test fun rulesForAnEmbeddedPlayerApplyToItsOwnFrame() {
+        val blocker = engine.compile("||cdn.example/ads.js\$script,domain=player.example\n*/own-ad.js\$script,1p,domain=player.example")!!
+        try {
+            val site = Uri.parse("https://site.example/")
+            val headers = mapOf("Referer" to "https://player.example/")
+            for (ad in listOf("https://cdn.example/ads.js", "https://player.example/own-ad.js").map(Uri::parse)) {
+                val frame = AdblockRequestClassifier.pageContext(ad, site, false, headers)
+                assertTrue("$ad", blocker.verdict(ad, "script", frame).blocked)
+                assertFalse("The embedding page is not the rule's site", blocker.verdict(ad, "script", site).blocked)
+            }
+        } finally { blocker.release() }
+    }
+
     @Test fun genericClassAndIdHidingHonoursExceptionsAndGenerichide() {
         val blocker = engine.compile("##.ad-banner\n###sponsor\nexample.test#@#.ad-banner\n@@||plain.test^\$generichide")!!
         try {

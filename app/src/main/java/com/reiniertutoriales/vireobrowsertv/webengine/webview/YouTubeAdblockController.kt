@@ -1,17 +1,19 @@
 package com.reiniertutoriales.vireobrowsertv.webengine.webview
 
+import com.reiniertutoriales.vireobrowsertv.adblock.InjectedScript
 import android.net.Uri
 import android.webkit.WebView
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import org.json.JSONObject
 
 /** Small origin-scoped content layer; native URL filtering remains independent. */
 internal class YouTubeAdblockController(private val view: WebView) {
     private var enabled = false
     private var registration: ScriptHandler? = null
     private fun script(): String = source ?: synchronized(Companion) {
-        source ?: AdblockPageController.compact(
+        source ?: InjectedScript.prepare(
             view.context.assets.open("youtube_adblock.js").bufferedReader().use { it.readText() }
         ).also { source = it }
     }
@@ -23,7 +25,8 @@ internal class YouTubeAdblockController(private val view: WebView) {
             registration?.remove()
             registration = null
             if (isYouTube(view.url)) {
-                view.evaluateJavascript("window.__vireoYouTubeAdblock && window.__vireoYouTubeAdblock.setEnabled(false)", null)
+                view.evaluateJavascript(InjectedScript.prepare(
+                    "(function (youtube) { youtube && youtube.setEnabled(false); })(__VIREO_SHARED__.youtube)"), null)
             }
             return
         }
@@ -48,6 +51,10 @@ internal class YouTubeAdblockController(private val view: WebView) {
 
     companion object {
         @Volatile private var source: String? = null
+
+        /** Page filters without the lists' scriptlets: only the built-in YouTube filter stays active. */
+        internal fun withoutScriptlets(filters: String): String =
+            if (filters.isEmpty()) filters else JSONObject(filters).apply { remove("script") }.toString()
 
         internal fun isYouTube(url: String?): Boolean {
             val uri = url?.let(Uri::parse) ?: return false

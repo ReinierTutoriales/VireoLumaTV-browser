@@ -48,6 +48,9 @@ uBlock Origin contributors retain authorship of these lists. They are distribute
 under GPL-3.0 for this snapshot; GPL-3.0.txt contains the license.
 The manifest records original source URLs, retrieval time and SHA-256 hashes;
 gzip files contain the original UTF-8 source including its attribution headers.
+AdGuard Base (without EasyList) and AdGuard Spanish/Portuguese are not bundled: the
+application downloads them at runtime. Their authors (https://github.com/AdguardTeam/AdguardFilters)
+retain authorship, under GPL-3.0.
 The application's original code remains separately licensed as described above. Redirect resources and scriptlets written for this application are in
 app/src/main/assets/adblock and app/src/main/assets/surrogates.
 
