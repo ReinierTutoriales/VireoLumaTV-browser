@@ -419,6 +419,9 @@ reales pendiente; no añadir timers, precargas o cambios de límites por intuici
   `scripts/test-webview-controls.cjs`.
 - Los archivos cebo de `adblockanalytics.com` se cargan: no son anuncios y bloquearlos delata al
   navegador. Prueba: `AdblockDecisionCacheTest`.
+- Las reglas de un reproductor incrustado se aplican a las peticiones de su propio iframe, y las
+  excepciones genéricas `#@#` de las listas dejan visibles los elementos cebo. Pruebas:
+  `AdblockRequestClassifierTest`, `RustAdBlockEngineTest` y las pruebas Rust del puente.
 - Un fallo de red o del servidor no cambia la pantalla que conocen los teléfonos vinculados; sus
   órdenes solo llegan a la pestaña del envío, y una pausa durante la carga se respeta. Pruebas:
   `LoungeSessionTest`, `YouTubeCastReceiverTest`, `DlnaPlayerDialogTest`.

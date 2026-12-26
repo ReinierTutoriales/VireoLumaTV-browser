@@ -266,10 +266,11 @@ class WebViewPageEngine(val tab: BrowserTab) : PageEngine {
         val url = request.url
         val mainFrame = request.isForMainFrame
         val method = request.method ?: "GET"
+        val headers = request.requestHeaders.orEmpty()
         return target.adVerdict(
             url,
-            AdblockRequestClassifier.classify(url, request.requestHeaders, mainFrame, method),
-            AdblockRequestClassifier.pageContext(url, page, mainFrame),
+            AdblockRequestClassifier.classify(url, headers, mainFrame, method),
+            AdblockRequestClassifier.pageContext(url, page, mainFrame, headers),
             method,
         )
     }

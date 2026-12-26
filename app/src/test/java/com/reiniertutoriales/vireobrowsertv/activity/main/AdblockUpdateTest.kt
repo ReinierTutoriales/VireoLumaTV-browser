@@ -201,13 +201,14 @@ class AdblockUpdateTest {
                 val current = cache.readBytes()
                 val header = java.nio.ByteBuffer.wrap(current).order(java.nio.ByteOrder.LITTLE_ENDIAN)
                 val mainEnd = 5 + Long.SIZE_BYTES + header.getLong(5).toInt()
-                val scopedStart = mainEnd + Long.SIZE_BYTES + header.getLong(mainEnd).toInt()
+                val exceptions = mainEnd + Long.SIZE_BYTES + header.getLong(mainEnd).toInt()
+                val scopedStart = exceptions + Long.SIZE_BYTES + header.getLong(exceptions).toInt()
                 cache.writeBytes("VIRO1".toByteArray(Charsets.US_ASCII) +
                     current.copyOfRange(5, mainEnd) + current.copyOfRange(scopedStart, current.size))
             } else if (useV9) {
                 val dat = requireNotNull(javaClass.getResourceAsStream("/adblock/0.13.9.dat")).use { it.readBytes() }
-                val container = java.nio.ByteBuffer.allocate(5 + 16 + dat.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-                container.put("VIRO2".toByteArray(Charsets.US_ASCII)).putLong(dat.size.toLong()).put(dat).putLong(0L)
+                val container = java.nio.ByteBuffer.allocate(5 + 24 + dat.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                container.put("VIRO3".toByteArray(Charsets.US_ASCII)).putLong(dat.size.toLong()).put(dat).putLong(0L).putLong(0L)
                 cache.writeBytes(container.array())
             } else {
                 cache.writeBytes(requireNotNull(javaClass.getResourceAsStream("/adblock/0.13.3.dat")).use { it.readBytes() })
@@ -222,9 +223,9 @@ class AdblockUpdateTest {
             assertFalse(model.listLoading.value)
             assertEquals(AdBlocker.UpdateResult.CACHED, model.updateResult.value)
             assertEquals("||old-cache.test^", savedText.readText())
-            // The VIRO2 container retains the engine payload at the same offset as VIRO1.
+            // The VIRO3 container retains the engine payload at the same offset as VIRO1.
             val written = cache.readBytes()
-            assertEquals("The replacement cache uses the current container", "VIRO2", String(written, 0, 5, Charsets.US_ASCII))
+            assertEquals("The replacement cache uses the current container", "VIRO3", String(written, 0, 5, Charsets.US_ASCII))
             assertEquals("The replacement cache uses the current engine format", 11, written[5 + 8 + 4].toInt())
             val restored = requireNotNull(native.deserialize(cache))
             try {

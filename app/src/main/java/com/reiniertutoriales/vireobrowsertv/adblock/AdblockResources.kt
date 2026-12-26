@@ -153,6 +153,16 @@ object AdblockResources {
             "window.apstag={init:noop,setDisplayBids:noop,targetingKeys:function(){return[]}," +
             "fetchBids:function(c,cb){if(typeof cb==='function')setTimeout(function(){cb([])},1)}};})();",
             "amazon-adsystem.com/aax2/amzn_ads.js")
+        // Ad loaders whose absence their sites report as an ad blocker.
+        text("nitropay_ads.js", "application/javascript",
+            "(function(){if(!window.nitroAds)window.nitroAds={createAd:function(){},queue:[]};})();")
+        text("adthrive_abd.js", "application/javascript", "(function(){document.cookie='__adblocker=false; path=/; expires='+" +
+            "new Date(Date.now()+30000).toUTCString();})();")
+        // Its callers use dozens of generated method names: every one answers with an inert function.
+        text("hd-main.js", "application/javascript",
+            "(function(){var noop=function(){};window.L=window.J=new Proxy({},{get:function(){return noop}});})();")
+        text("sensors-analytics.js", "application/javascript", "(function(){var noop=function(){};" +
+            "window.sensorsDataAnalytic201505={init:noop,quick:noop,register:noop,track:noop};})();")
 
         val redirectScriptlets = mapOf(
             "popads-dummy" to "try{delete window.PopAds;delete window.popns;" +
